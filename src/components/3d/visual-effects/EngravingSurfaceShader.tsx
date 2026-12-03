@@ -1,8 +1,14 @@
 import React, { useRef, useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../../store/useLabStore';
-import { MaterialType } from '../../../data/materialsConfig';
+import { MaterialItem, MaterialType, resolveMaterialItem } from '../../../data/materialsConfig';
+import { resolveCalibrationProfile } from '../../../data/calibrationProfiles';
+import {
+  simulateLaserPhysics,
+  type LaserPhysicsResult,
+} from '../../../utils/laserPhysicsEngine';
 
 export interface EngravingSurfaceShaderProps {
   materialType?: MaterialType;
@@ -17,11 +23,68 @@ export interface EngravingSurfaceShaderProps {
   filmThicknessNm?: number;
   hazWidth?: number;
   hazColor?: string;
+  hazIntensity?: number;
+  defocusBlur?: number;
   maxDepthMm?: number;
+  physicsResult?: LaserPhysicsResult;
+  workpieceSizeMm?: number;
   width?: number;
   height?: number;
   position?: [number, number, number];
   rotation?: [number, number, number];
+}
+
+export interface PhysicsShaderUniformOverrides {
+  spotRadius: number;
+  hazWidth: number;
+  hazIntensity: number;
+  defocusBlur: number;
+  maxDepthMm: number;
+}
+
+/**
+ * Converts quantitative physics simulation outputs into shader uniform values
+ * controlling defocused edge blur, HAZ spread/intensity, and depth range.
+ */
+export function buildShaderUniformOverridesFromPhysics(
+  sim: LaserPhysicsResult,
+  workpieceSizeMm = 100
+): PhysicsShaderUniformOverrides {
+  const safeSizeMm = Math.max(1, workpieceSizeMm);
+  const w0 = Math.max(1e-6, sim.beamWaistRadiusW0Mm);
+  const defocusBlur = Number(
+    Math.max(0, Math.min(3.0, sim.spotRadiusMm / w0 - 1)).toFixed(4)
+  );
+  const spotRadius = Number(
+    Math.max(0.002, Math.min(0.25, sim.spotRadiusMm / safeSizeMm)).toFixed(5)
+  );
+  const hazWidth =
+    sim.hazWidthUm > 0
+      ? Number(Math.min(0.2, (sim.hazWidthUm / 1000) / safeSizeMm).toFixed(5))
+      : 0.0;
+  const hazIntensity =
+    sim.hazWidthUm <= 0
+      ? 0.0
+      : Number(
+          Math.min(
+            1.0,
+            Math.max(
+              0.0,
+              (sim.hazWidthUm > 5 ? 0.25 : 0.05) + (sim.thermalRiskScore / 100) * 0.75
+            )
+          ).toFixed(4)
+        );
+  const maxDepthMm = Number(
+    Math.max(0.05, Math.max(sim.targetThicknessMm, sim.actualDepthMm)).toFixed(4)
+  );
+
+  return {
+    spotRadius,
+    hazWidth,
+    hazIntensity,
+    defocusBlur,
+    maxDepthMm,
+  };
 }
 
 const VERTEX_SHADER = /* glsl */ `
@@ -57,6 +120,8 @@ uniform float uLaserSpotRadius;
 uniform float uFilmThicknessNm;
 uniform float uHazWidth;
 uniform vec3 uHazColor;
+uniform float uHazIntensity;
+uniform float uDefocusBlur;
 uniform float uMaxDepthMm;
 
 varying vec2 vUv;
@@ -64,10 +129,10 @@ varying vec3 vNormal;
 varying vec3 vViewPosition;
 varying vec3 vWorldPosition;
 
-// Radial sampling for thermal Heat-Affected Zone (HAZ)
+// Radial sampling for thermal Heat-Affected Zone (HAZ) and defocused blur
 float sampleMaxNeighborDepth(vec2 uv, float radius) {
   float maxD = 0.0;
-  float r = max(0.005, radius);
+  float r = max(0.002, radius);
   maxD = max(maxD, texture2D(uDepthMap, uv + vec2(r, 0.0)).a);
   maxD = max(maxD, texture2D(uDepthMap, uv - vec2(r, 0.0)).a);
   maxD = max(maxD, texture2D(uDepthMap, uv + vec2(0.0, r)).a);
@@ -82,7 +147,12 @@ float sampleMaxNeighborDepth(vec2 uv, float radius) {
 void main() {
   vec4 depthSample = texture2D(uDepthMap, vUv);
   vec3 localNormal = normalize(depthSample.rgb * 2.0 - 1.0);
-  float depth01 = clamp(depthSample.a, 0.0, 1.0);
+  float rawDepth01 = clamp(depthSample.a, 0.0, 1.0);
+
+  // Optical defocus blur broadens and softens track profiles as |deltaZ| > zR
+  float blurSpread = clamp(uDefocusBlur * 0.045, 0.0, 0.14);
+  float blurredNeighbor = sampleMaxNeighborDepth(vUv, max(0.002, uLaserSpotRadius * (1.0 + uDefocusBlur)));
+  float depth01 = mix(rawDepth01, blurredNeighbor * 0.75 + rawDepth01 * 0.25, clamp(uDefocusBlur * 0.4, 0.0, 0.65));
 
   vec3 surfaceColor = uBaseColor;
   float roughness = uBaseRoughness;
@@ -95,17 +165,19 @@ void main() {
   // -------------------------------------------------------------
   if (uMaterialType == 0) {
     float neighborDepth = sampleMaxNeighborDepth(vUv, uHazWidth);
+    float hazEnable = smoothstep(0.0, 0.001, uHazWidth) * clamp(uHazIntensity, 0.0, 1.2);
     // Radial exponential thermal gradient around ablation tracks
-    float hazGradient = exp(-pow((1.0 - neighborDepth) / 0.45, 2.0)) * smoothstep(0.001, 0.02, neighborDepth);
-    vec3 scorchedHalo = mix(uBaseColor, uHazColor, hazGradient * 0.9);
+    float hazGradient = exp(-pow((1.0 - neighborDepth) / 0.45, 2.0)) * smoothstep(0.001, 0.02, neighborDepth) * hazEnable;
+    vec3 scorchedHalo = mix(uBaseColor, uHazColor, clamp(hazGradient * 0.9, 0.0, 1.0));
 
-    // Core carbonized charcoal soot
-    float charFactor = smoothstep(0.015, 0.10, depth01);
+    // Core carbonized charcoal soot softened by defocus blur
+    float charFactor = smoothstep(0.015, 0.10 + blurSpread, depth01);
     vec3 charcoalBlack = vec3(0.03, 0.02, 0.015);
 
-    // Deep relief groove shadow
+    // Deep relief groove shadow scaled by physical depth range
     if (uProcessMode == 3) {
-      charcoalBlack *= (1.0 - depth01 * 0.5);
+      float depthShade = clamp(depth01 * (uMaxDepthMm / 2.0), 0.0, 0.65);
+      charcoalBlack *= (1.0 - depthShade);
     }
 
     surfaceColor = mix(scorchedHalo, charcoalBlack, charFactor);
@@ -121,10 +193,17 @@ void main() {
     float crack2 = fract(sin(dot(vUv * 1480.0, vec2(93.9898, 67.345))) * 24634.6345);
     float microCrack = crack1 * 0.65 + crack2 * 0.35;
 
-    float frostFactor = smoothstep(0.012, 0.08, depth01);
+    float frostFactor = smoothstep(0.012, 0.08 + blurSpread, depth01);
     vec3 frostedWhite = vec3(0.96, 0.98, 1.0) * (0.86 + 0.28 * microCrack);
 
-    surfaceColor = mix(uBaseColor, frostedWhite, frostFactor);
+    // Thermal stress amber/craze halo when thermal risk score is high
+    if (uHazIntensity > 0.45 && uHazWidth > 0.0005) {
+      float neighborFrost = sampleMaxNeighborDepth(vUv, uHazWidth);
+      float thermalEdge = smoothstep(0.01, 0.05, neighborFrost) * (1.0 - frostFactor) * clamp(uHazIntensity - 0.35, 0.0, 0.65);
+      surfaceColor = mix(uBaseColor, uHazColor, thermalEdge * 0.5);
+    }
+
+    surfaceColor = mix(surfaceColor, frostedWhite, frostFactor);
     roughness = mix(uBaseRoughness, 0.90, frostFactor);
     metalness = mix(uBaseMetalness, 0.02, frostFactor);
     // Internal light scattering turns transparent optical media opaque white
@@ -155,9 +234,9 @@ void main() {
     // Metallic color vibrancy boost
     interferenceRgb = clamp(pow(interferenceRgb, vec3(1.35)) * 1.3, 0.0, 1.0);
 
-    float annealStrength = smoothstep(0.005, 0.05, depth01);
+    float annealStrength = smoothstep(0.005, 0.05 + blurSpread, depth01);
     if (uProcessMode == 2) {
-      annealStrength = smoothstep(0.002, 0.03, depth01);
+      annealStrength = smoothstep(0.002, 0.03 + blurSpread * 0.6, depth01);
     }
 
     surfaceColor = mix(uBaseColor, interferenceRgb, annealStrength);
@@ -168,8 +247,8 @@ void main() {
   // 4. UV 355nm Zero-HAZ Cold Micro-Machining (Silicon 4, Aluminum 3)
   // -------------------------------------------------------------
   else if (uMaterialType == 4) {
-    // Silicon wafer: zero HAZ knife-edge peel exposing gold/copper circuit track
-    float edgeCut = step(0.015, depth01);
+    // Silicon wafer: knife-edge peel (smooths proportionally if defocused)
+    float edgeCut = smoothstep(0.014, 0.016 + blurSpread, depth01);
     vec3 exposedCircuitMetal = vec3(0.96, 0.78, 0.28); // Au/Cu contact metallization
     surfaceColor = mix(uBaseColor, exposedCircuitMetal, edgeCut);
     roughness = mix(uBaseRoughness, 0.12, edgeCut);
@@ -177,7 +256,7 @@ void main() {
   }
   else if (uMaterialType == 3) {
     // Black anodized aluminum: stripped to pure snow-white aluminum substrate
-    float stripCut = step(0.015, depth01);
+    float stripCut = smoothstep(0.014, 0.016 + blurSpread, depth01);
     vec3 brightAl = vec3(0.96, 0.97, 0.99);
     surfaceColor = mix(uBaseColor, brightAl, stripCut);
     roughness = mix(uBaseRoughness, 0.18, stripCut);
@@ -190,7 +269,8 @@ void main() {
   if (uLaserActive > 0.01) {
     float distToLaser = length(vUv - uLaserPosition);
     float spotRadius = max(0.002, uLaserSpotRadius);
-    float spotGlow = exp(-pow(distToLaser / spotRadius, 2.0)) * uLaserActive;
+    float irradianceAttenuation = 1.0 / (1.0 + uDefocusBlur * 0.65);
+    float spotGlow = exp(-pow(distToLaser / spotRadius, 2.0)) * uLaserActive * irradianceAttenuation;
 
     // HDR Incandescence emission
     vec3 incCore = vec3(1.0, 0.95, 0.85);
@@ -233,7 +313,10 @@ function createDefaultDepthTexture(): THREE.DataTexture {
 
 const DEFAULT_DEPTH_TEXTURE = createDefaultDepthTexture();
 
-export function materialTypeToInt(mat: MaterialType): number {
+export function materialTypeToInt(
+  mat: MaterialType,
+  customMaterials: readonly MaterialItem[] = []
+): number {
   switch (mat) {
     case 'WOOD':
       return 0;
@@ -247,8 +330,13 @@ export function materialTypeToInt(mat: MaterialType): number {
       return 4;
     case 'GLASS':
       return 5;
-    default:
-      return 0;
+    default: {
+      const custom = customMaterials.find((m) => m.id === mat);
+      if (!custom) return 0;
+      if (custom.category === 'Kim loại') return 2;
+      if (custom.category === 'Vật liệu vô cơ / Bán dẫn') return custom.transparent ? 5 : 4;
+      return custom.transparent ? 1 : 0;
+    }
   }
 }
 
@@ -289,6 +377,8 @@ export function createEngravingShaderMaterial(
     uFilmThicknessNm: { value: 50.0 },
     uHazWidth: { value: 0.04 },
     uHazColor: { value: new THREE.Color('#3d210c') },
+    uHazIntensity: { value: 0.7 },
+    uDefocusBlur: { value: 0.0 },
     uMaxDepthMm: { value: 2.0 },
     ...customUniforms,
   };
@@ -304,7 +394,7 @@ export function createEngravingShaderMaterial(
 }
 
 /**
- * R3F Component rendering a physical engraving surface shader plane
+ * R3F Component rendering a physical engraving surface shader plane coupled to live physics outputs.
  */
 export function EngravingSurfaceShader({
   materialType,
@@ -315,80 +405,171 @@ export function EngravingSurfaceShader({
   processMode,
   laserPosition = [0.5, 0.5],
   isLaserActive,
-  spotRadius = 0.02,
+  spotRadius,
   filmThicknessNm = 52.0,
-  hazWidth = 0.045,
+  hazWidth,
   hazColor = '#451a03',
-  maxDepthMm = 2.0,
+  hazIntensity,
+  defocusBlur,
+  maxDepthMm,
+  physicsResult,
+  workpieceSizeMm = 100,
   width = 1.0,
   height = 1.0,
   position = [0, 0, 0],
   rotation = [-Math.PI / 2, 0, 0],
 }: EngravingSurfaceShaderProps) {
-  // Sync with global store when props are omitted
-  const storeMaterial = useLabStore((state) => state.selectedMaterial);
-  const storeRunning = useLabStore((state) => state.isCuttingJob && state.isMachineRunning && !state.isLidOpen);
-  const storeProcessMode = useLabStore((state) => state.processMode);
+  const {
+    storeMaterial,
+    customMaterials,
+    activeCalibrationProfileIds,
+    customCalibrationProfiles,
+    storeRunning,
+    storeProcessMode,
+    activeStationId,
+    laserPowerWatts,
+    scanSpeedMmS,
+    pulseFrequencyKhz,
+    focalOffsetMm,
+    passes,
+  } = useLabStore(
+    useShallow((state) => ({
+      storeMaterial: state.selectedMaterial,
+      customMaterials: state.customMaterials,
+      activeCalibrationProfileIds: state.activeCalibrationProfileIds,
+      customCalibrationProfiles: state.customCalibrationProfiles,
+      storeRunning: state.isCuttingJob && state.isMachineRunning && !state.isLidOpen,
+      storeProcessMode: state.processMode,
+      activeStationId: state.activeStationId,
+      laserPowerWatts: state.laserPowerWatts,
+      scanSpeedMmS: state.scanSpeedMmS,
+      pulseFrequencyKhz: state.pulseFrequencyKhz,
+      focalOffsetMm: state.focalOffsetMm,
+      passes: state.passes,
+    }))
+  );
 
   const effectiveMaterial = materialType || storeMaterial;
-  const effectiveActive = isLaserActive !== undefined ? (isLaserActive ? 1.0 : 0.0) : (storeRunning ? 1.0 : 0.0);
+  const resolvedMatItem = useMemo(
+    () => resolveMaterialItem(effectiveMaterial, customMaterials),
+    [effectiveMaterial, customMaterials]
+  );
+  const effectiveActive =
+    isLaserActive !== undefined ? (isLaserActive ? 1.0 : 0.0) : storeRunning ? 1.0 : 0.0;
   const effectiveMode = processMode || storeProcessMode;
+
+  const livePhysics = useMemo(() => {
+    if (physicsResult) return physicsResult;
+    const machineId = activeStationId || 'CO2_LASER';
+    const calibrationProfile = resolveCalibrationProfile(
+      machineId,
+      activeCalibrationProfileIds,
+      customCalibrationProfiles
+    );
+    return simulateLaserPhysics(
+      laserPowerWatts,
+      scanSpeedMmS,
+      pulseFrequencyKhz,
+      machineId,
+      effectiveMaterial,
+      effectiveMode,
+      { focalOffsetMm, passes, calibrationProfile, customMaterials }
+    );
+  }, [
+    physicsResult,
+    activeStationId,
+    activeCalibrationProfileIds,
+    customCalibrationProfiles,
+    customMaterials,
+    laserPowerWatts,
+    scanSpeedMmS,
+    pulseFrequencyKhz,
+    effectiveMaterial,
+    effectiveMode,
+    focalOffsetMm,
+    passes,
+  ]);
+
+  const physicsUniforms = useMemo(
+    () => buildShaderUniformOverridesFromPhysics(livePhysics, workpieceSizeMm),
+    [livePhysics, workpieceSizeMm]
+  );
+
+  const effectiveSpotRadius = spotRadius ?? physicsUniforms.spotRadius;
+  const effectiveHazWidth = hazWidth ?? physicsUniforms.hazWidth;
+  const effectiveHazIntensity = hazIntensity ?? physicsUniforms.hazIntensity;
+  const effectiveDefocusBlur = defocusBlur ?? physicsUniforms.defocusBlur;
+  const effectiveMaxDepthMm = maxDepthMm ?? physicsUniforms.maxDepthMm;
 
   const materialRef = useRef<THREE.ShaderMaterial>(null);
 
   const uniforms = useMemo(() => {
     return {
       uTime: { value: 0 },
-      uBaseColor: { value: new THREE.Color(baseColor || '#d97706') },
-      uBaseRoughness: { value: baseRoughness !== undefined ? baseRoughness : 0.8 },
-      uBaseMetalness: { value: baseMetalness !== undefined ? baseMetalness : 0.0 },
+      uBaseColor: { value: new THREE.Color(baseColor || resolvedMatItem.color || '#d97706') },
+      uBaseRoughness: {
+        value: baseRoughness !== undefined ? baseRoughness : resolvedMatItem.roughness ?? 0.8,
+      },
+      uBaseMetalness: {
+        value: baseMetalness !== undefined ? baseMetalness : resolvedMatItem.metalness ?? 0.0,
+      },
       uDepthMap: { value: depthMapTexture || DEFAULT_DEPTH_TEXTURE },
       uProcessMode: { value: processModeToInt(effectiveMode) },
-      uMaterialType: { value: materialTypeToInt(effectiveMaterial) },
+      uMaterialType: { value: materialTypeToInt(effectiveMaterial, customMaterials) },
       uLaserPosition: { value: new THREE.Vector2(laserPosition[0], laserPosition[1]) },
       uLaserActive: { value: effectiveActive },
-      uLaserSpotRadius: { value: spotRadius },
+      uLaserSpotRadius: { value: effectiveSpotRadius },
       uFilmThicknessNm: { value: filmThicknessNm },
-      uHazWidth: { value: hazWidth },
+      uHazWidth: { value: effectiveHazWidth },
       uHazColor: { value: new THREE.Color(hazColor) },
-      uMaxDepthMm: { value: maxDepthMm },
+      uHazIntensity: { value: effectiveHazIntensity },
+      uDefocusBlur: { value: effectiveDefocusBlur },
+      uMaxDepthMm: { value: effectiveMaxDepthMm },
     };
   }, []);
 
-  // Update uniforms when dynamic props change
+  // Update uniforms when dynamic props or physics simulation change
   useEffect(() => {
     if (!materialRef.current) return;
     const u = materialRef.current.uniforms;
 
-    if (baseColor) u.uBaseColor.value.set(baseColor);
-    if (baseRoughness !== undefined) u.uBaseRoughness.value = baseRoughness;
-    if (baseMetalness !== undefined) u.uBaseMetalness.value = baseMetalness;
+    u.uBaseColor.value.set(baseColor || resolvedMatItem.color || '#d97706');
+    u.uBaseRoughness.value =
+      baseRoughness !== undefined ? baseRoughness : resolvedMatItem.roughness ?? 0.8;
+    u.uBaseMetalness.value =
+      baseMetalness !== undefined ? baseMetalness : resolvedMatItem.metalness ?? 0.0;
     if (depthMapTexture) {
       u.uDepthMap.value = depthMapTexture;
     }
     u.uProcessMode.value = processModeToInt(effectiveMode);
-    u.uMaterialType.value = materialTypeToInt(effectiveMaterial);
+    u.uMaterialType.value = materialTypeToInt(effectiveMaterial, customMaterials);
     u.uLaserPosition.value.set(laserPosition[0], laserPosition[1]);
     u.uLaserActive.value = effectiveActive;
-    u.uLaserSpotRadius.value = spotRadius;
+    u.uLaserSpotRadius.value = effectiveSpotRadius;
     u.uFilmThicknessNm.value = filmThicknessNm;
-    u.uHazWidth.value = hazWidth;
+    u.uHazWidth.value = effectiveHazWidth;
     if (hazColor) u.uHazColor.value.set(hazColor);
-    u.uMaxDepthMm.value = maxDepthMm;
+    u.uHazIntensity.value = effectiveHazIntensity;
+    u.uDefocusBlur.value = effectiveDefocusBlur;
+    u.uMaxDepthMm.value = effectiveMaxDepthMm;
   }, [
     baseColor,
     baseRoughness,
     baseMetalness,
+    resolvedMatItem,
+    customMaterials,
     depthMapTexture,
     effectiveMode,
     effectiveMaterial,
     laserPosition,
     effectiveActive,
-    spotRadius,
+    effectiveSpotRadius,
     filmThicknessNm,
-    hazWidth,
+    effectiveHazWidth,
     hazColor,
-    maxDepthMm,
+    effectiveHazIntensity,
+    effectiveDefocusBlur,
+    effectiveMaxDepthMm,
   ]);
 
   useFrame(({ clock }) => {

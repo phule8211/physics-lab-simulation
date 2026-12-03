@@ -10,6 +10,10 @@ import { LoadingScreen } from './components/ui/LoadingScreen';
 import { PerformanceStatsHUD } from './components/ui/PerformanceStatsHUD';
 import { HelpGuideModal } from './components/ui/HelpGuideModal';
 import { SettingsModal } from './components/ui/SettingsModal';
+import { CustomMaterialManagerModal } from './components/ui/CustomMaterialManagerModal';
+import { MachineCalibrationModal } from './components/ui/MachineCalibrationModal';
+import { MaterialTestGridModal } from './components/ui/MaterialTestGridModal';
+import { SopChecklistHUD } from './components/ui/SopChecklistHUD';
 import { NpcDialogModal } from './components/ui/NpcDialogModal';
 import { ChemicalDispenserModal } from './components/ui/ChemicalDispenserModal';
 import { LabEquipmentRackModal } from './components/ui/LabEquipmentRackModal';
@@ -62,6 +66,12 @@ export function App() {
 
       {/* Interactive Finished Specimen 3D Inspection Modal */}
       <SpecimenInspectionModal />
+
+      {/* Custom Material Database & Machine Calibration Modals */}
+      <CustomMaterialManagerModal />
+      <MachineCalibrationModal />
+      <MaterialTestGridModal />
+      <SopChecklistHUD />
 
       {/* Real-time WebGL Diagnostics & FPS Stats HUD */}
       <PerformanceStatsHUD />

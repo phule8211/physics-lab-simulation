@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useLabStore } from '../../store/useLabStore';
+import { Grid3X3 } from 'lucide-react';
 import {
   PRESET_DESIGNS,
   Point2D,
@@ -35,7 +36,9 @@ import {
   Scissors,
   Flame,
   Compass,
+  FileCode2,
 } from 'lucide-react';
+import { CadCamStudioTab } from './CadCamStudioTab';
 
 export function VectorDesignModal() {
   const {
@@ -59,7 +62,7 @@ export function VectorDesignModal() {
     setProcessMode,
   } = useLabStore();
 
-  const [activeTab, setActiveTab] = useState<'PRESETS' | 'TEXT' | 'DRAW'>('PRESETS');
+  const [activeTab, setActiveTab] = useState<'PRESETS' | 'TEXT' | 'DRAW' | 'CAD_CAM'>('PRESETS');
   const [customText, setCustomText] = useState('PHYSICS LAB');
 
   // Freehand drawing state
@@ -411,6 +414,18 @@ export function VectorDesignModal() {
               <PenTool className="w-4 h-4" />
               <span>Bàn Vẽ Tự Do (Studio)</span>
             </button>
+
+            <button
+              onClick={() => setActiveTab('CAD_CAM')}
+              className={`flex items-center space-x-2 px-3.5 py-2.5 rounded-t-xl text-xs font-semibold border-t border-x transition-all ${
+                activeTab === 'CAD_CAM'
+                  ? 'bg-slate-900 text-amber-300 border-slate-700 border-b-slate-900 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200 border-transparent'
+              }`}
+            >
+              <FileCode2 className="w-4 h-4" />
+              <span>Import CAD & Xuất CAM (.SVG/.DXF)</span>
+            </button>
           </nav>
 
           {/* PROCESS MODE TOGGLE: THROUGH-CUT VS SURFACE ENGRAVE */}
@@ -731,6 +746,11 @@ export function VectorDesignModal() {
               </div>
             </div>
           )}
+
+          {/* D. REAL CAD IMPORT (SVG/DXF) & CAM G-CODE / RECIPE EXPORT */}
+          {activeTab === 'CAD_CAM' && (
+            <CadCamStudioTab onLoadedToMachine={closeDesignModal} />
+          )}
         </div>
 
         {/* =====================================================================
@@ -746,6 +766,15 @@ export function VectorDesignModal() {
           </div>
 
           <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => useLabStore.getState().setTestGridModalOpen(true)}
+              className="px-3.5 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 font-semibold flex items-center space-x-1.5 transition-all"
+              title="Mở Bảng Thử Thông Số Vật Liệu (Power × Speed / Frequency)"
+            >
+              <Grid3X3 className="w-4 h-4" />
+              <span>Test Grid</span>
+            </button>
             <button
               onClick={closeDesignModal}
               className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition-all border border-slate-700"

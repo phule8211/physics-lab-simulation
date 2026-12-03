@@ -1,9 +1,17 @@
 import React, { useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { Navigation, Layers, Compass } from 'lucide-react';
 
 export function CompassWidget() {
-  const { cameraHeading, playerElevation, currentFloor, mode } = useLabStore();
+  const { cameraHeading, playerElevation, currentFloor, mode } = useLabStore(
+    useShallow((s) => ({
+      cameraHeading: s.cameraHeading,
+      playerElevation: s.playerElevation,
+      currentFloor: s.currentFloor,
+      mode: s.mode,
+    }))
+  );
 
   // Determine Cardinal direction string
   const cardinal = useMemo(() => {

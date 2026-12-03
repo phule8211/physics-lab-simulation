@@ -1,12 +1,14 @@
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { STATIONS } from '../../data/labConfig';
-import { MATERIALS_CATALOG } from '../../data/materialsConfig';
+import { resolveMaterialItem } from '../../data/materialsConfig';
+import { computeCalibratedBeamOptics, resolveCalibrationProfile } from '../../data/calibrationProfiles';
 import {
   getRecommendedParameters,
   simulateLaserPhysics,
   MACHINE_OPTICAL_SPECS,
-  MATERIAL_PHYSICAL_SPECS,
+  resolveMaterialPhysicalSpec,
 } from '../../utils/laserPhysicsEngine';
 import {
   X,
@@ -24,34 +26,74 @@ import {
 } from 'lucide-react';
 
 export function ScientificRationaleModal() {
+  const isRationaleModalOpen = useLabStore((s) => s.isRationaleModalOpen);
+  if (!isRationaleModalOpen) return null;
+  return <ScientificRationaleModalContent />;
+}
+
+function ScientificRationaleModalContent() {
   const {
-    isRationaleModalOpen,
     setRationaleModalOpen,
     activeStationId,
     selectedMaterial,
+    customMaterials,
+    activeCalibrationProfileIds,
+    customCalibrationProfiles,
     processMode,
     laserPowerWatts,
     scanSpeedMmS,
     pulseFrequencyKhz,
+    focalOffsetMm,
+    passes,
     applyRecommendedParameters,
-  } = useLabStore();
-
-  if (!isRationaleModalOpen) return null;
+  } = useLabStore(
+    useShallow((s) => ({
+      setRationaleModalOpen: s.setRationaleModalOpen,
+      activeStationId: s.activeStationId,
+      selectedMaterial: s.selectedMaterial,
+      customMaterials: s.customMaterials,
+      activeCalibrationProfileIds: s.activeCalibrationProfileIds,
+      customCalibrationProfiles: s.customCalibrationProfiles,
+      processMode: s.processMode,
+      laserPowerWatts: s.laserPowerWatts,
+      scanSpeedMmS: s.scanSpeedMmS,
+      pulseFrequencyKhz: s.pulseFrequencyKhz,
+      focalOffsetMm: s.focalOffsetMm,
+      passes: s.passes,
+      applyRecommendedParameters: s.applyRecommendedParameters,
+    }))
+  );
 
   const machineId = activeStationId || 'CO2_LASER';
   const station = STATIONS[machineId] || STATIONS.CO2_LASER;
-  const matConfig = MATERIALS_CATALOG[selectedMaterial] || MATERIALS_CATALOG.WOOD;
-  const matPhysics = MATERIAL_PHYSICAL_SPECS[selectedMaterial] || MATERIAL_PHYSICAL_SPECS.WOOD;
-  const machineOptical = MACHINE_OPTICAL_SPECS[machineId] || MACHINE_OPTICAL_SPECS.CO2_LASER;
+  const matConfig = resolveMaterialItem(selectedMaterial, customMaterials);
+  const matPhysics = resolveMaterialPhysicalSpec(selectedMaterial, customMaterials);
+  const calibrationProfile = resolveCalibrationProfile(
+    machineId,
+    activeCalibrationProfileIds,
+    customCalibrationProfiles
+  );
+  const calOptics = computeCalibratedBeamOptics(calibrationProfile);
+  const machineOptical = {
+    ...(MACHINE_OPTICAL_SPECS[machineId] || MACHINE_OPTICAL_SPECS.CO2_LASER),
+    wavelengthNm: calOptics.wavelengthNm,
+    beamWaferRadiusW0Mm: calOptics.beamWaistRadiusW0Mm,
+    mSquared: calOptics.mSquared,
+    rayleighLengthZrMm: calOptics.rayleighLengthZrMm,
+  };
 
-  const rec = getRecommendedParameters(machineId, selectedMaterial, processMode);
+  const rec = getRecommendedParameters(machineId, selectedMaterial, processMode, {
+    customMaterials,
+    calibrationProfile,
+  });
   const currentSim = simulateLaserPhysics(
     laserPowerWatts,
     scanSpeedMmS,
     pulseFrequencyKhz,
     machineId,
     selectedMaterial,
-    processMode
+    processMode,
+    { focalOffsetMm, passes, calibrationProfile, customMaterials }
   );
   const recSim = simulateLaserPhysics(
     rec.powerWatts,
@@ -59,7 +101,8 @@ export function ScientificRationaleModal() {
     rec.frequencyKhz,
     machineId,
     selectedMaterial,
-    processMode
+    processMode,
+    { calibrationProfile, customMaterials }
   );
 
   const absorptivityPercent = ((matPhysics.absorptivity[machineId] ?? 0.1) * 100).toFixed(0);

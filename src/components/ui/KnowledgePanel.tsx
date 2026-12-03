@@ -1,9 +1,10 @@
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { PHYSICS_DATA } from '../../data/physicsData';
 import { STATIONS } from '../../data/labConfig';
 import { InfoTab } from '../../types/lab';
-import { MATERIALS_CATALOG, MaterialType } from '../../data/materialsConfig';
+import { MaterialType, resolveMaterialItem, getAllMaterialItems } from '../../data/materialsConfig';
 import { SpectrumVisualizer } from './SpectrumVisualizer';
 import { AbsorptionCurvesChart } from './AbsorptionCurvesChart';
 import {
@@ -183,7 +184,9 @@ export function KnowledgePanel() {
     isLidOpen,
     toggleLid,
     selectedMaterial,
+    customMaterials,
     setSelectedMaterial,
+    setMaterialManagerOpen,
     isCuttingJob,
     cutProgress,
     startCuttingJob,
@@ -195,7 +198,33 @@ export function KnowledgePanel() {
     isKnowledgePanelCollapsed,
     toggleKnowledgePanelCollapsed,
     setKnowledgePanelCollapsed,
-  } = useLabStore();
+  } = useLabStore(
+    useShallow((s) => ({
+      activeStationId: s.activeStationId,
+      activeTab: s.activeTab,
+      setActiveTab: s.setActiveTab,
+      exitInspection: s.exitInspection,
+      isMachineRunning: s.isMachineRunning,
+      toggleMachineRunning: s.toggleMachineRunning,
+      isLidOpen: s.isLidOpen,
+      toggleLid: s.toggleLid,
+      selectedMaterial: s.selectedMaterial,
+      customMaterials: s.customMaterials,
+      setSelectedMaterial: s.setSelectedMaterial,
+      setMaterialManagerOpen: s.setMaterialManagerOpen,
+      isCuttingJob: s.isCuttingJob,
+      cutProgress: s.cutProgress,
+      startCuttingJob: s.startCuttingJob,
+      stopCuttingJob: s.stopCuttingJob,
+      isXRayMode: s.isXRayMode,
+      toggleXRayMode: s.toggleXRayMode,
+      hoveredComponentId: s.hoveredComponentId,
+      setHoveredComponentId: s.setHoveredComponentId,
+      isKnowledgePanelCollapsed: s.isKnowledgePanelCollapsed,
+      toggleKnowledgePanelCollapsed: s.toggleKnowledgePanelCollapsed,
+      setKnowledgePanelCollapsed: s.setKnowledgePanelCollapsed,
+    }))
+  );
 
   // Ensure pointer lock is released when entering station inspection so user has cursor to scroll & click tabs
   React.useEffect(() => {
@@ -736,8 +765,8 @@ export function KnowledgePanel() {
                     Chọn loại phôi thử nghiệm:
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
-                    {(['WOOD', 'ACRYLIC', 'STEEL', 'ALUMINUM', 'SILICON', 'GLASS'] as MaterialType[]).map((matKey) => {
-                      const matItem = MATERIALS_CATALOG[matKey];
+                    {getAllMaterialItems(customMaterials).map((matItem) => {
+                      const matKey = matItem.id as MaterialType;
                       const inter = matItem?.interactions?.[activeStationId] || {
                         status: 'COMPATIBLE' as const,
                         statusText: 'KHẢ DỤNG',
@@ -776,25 +805,29 @@ export function KnowledgePanel() {
                 </div>
 
                 {/* Selected Material Reaction Explanation */}
-                <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-white">
-                      {MATERIALS_CATALOG[selectedMaterial]?.name}
-                    </span>
-                    <span
-                      className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded"
-                      style={{
-                        color: MATERIALS_CATALOG[selectedMaterial]?.interactions?.[activeStationId]?.badgeColor || '#10b981',
-                        backgroundColor: `${MATERIALS_CATALOG[selectedMaterial]?.interactions?.[activeStationId]?.badgeColor || '#10b981'}20`,
-                      }}
-                    >
-                      {MATERIALS_CATALOG[selectedMaterial]?.interactions?.[activeStationId]?.statusText || 'KHẢ DỤNG'}
-                    </span>
-                  </div>
-                  <p className="text-slate-300 text-[11px] leading-relaxed">
-                    {MATERIALS_CATALOG[selectedMaterial]?.interactions?.[activeStationId]?.effectDescription || 'Tương thích hoạt động bình thường.'}
-                  </p>
-                </div>
+                {(() => {
+                  const selMat = resolveMaterialItem(selectedMaterial, customMaterials);
+                  const selInter = selMat.interactions?.[activeStationId];
+                  return (
+                    <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-white">{selMat.name}</span>
+                        <span
+                          className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded"
+                          style={{
+                            color: selInter?.badgeColor || '#10b981',
+                            backgroundColor: `${selInter?.badgeColor || '#10b981'}20`,
+                          }}
+                        >
+                          {selInter?.statusText || 'KHẢ DỤNG'}
+                        </span>
+                      </div>
+                      <p className="text-slate-300 text-[11px] leading-relaxed">
+                        {selInter?.effectDescription || 'Tương thích hoạt động bình thường.'}
+                      </p>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -834,7 +867,11 @@ export function KnowledgePanel() {
             </div>
 
             {/* Interactive Optical Absorption Curves Chart */}
-            <AbsorptionCurvesChart activeMachineId={activeStationId} />
+            <AbsorptionCurvesChart
+              activeMachineId={activeStationId}
+              activeMaterialId={selectedMaterial}
+              onOpenMaterialManager={() => setMaterialManagerOpen(true)}
+            />
 
             {/* Safety Protocols */}
             <div className="space-y-3">
@@ -871,7 +908,9 @@ export function KnowledgePanel() {
         <button
           onClick={() => {
             exitInspection();
-            document.querySelector('canvas')?.requestPointerLock();
+            if (useLabStore.getState().appMode === 'sandbox') {
+              document.querySelector('canvas')?.requestPointerLock();
+            }
           }}
           className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold transition-all duration-200 border border-slate-700 active:scale-95"
         >

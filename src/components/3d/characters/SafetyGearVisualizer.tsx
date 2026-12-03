@@ -1,8 +1,9 @@
-import React, { useRef, useMemo, Suspense } from 'react';
+import React, { useEffect, useRef, useMemo, Suspense } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useLabStore } from '../../../store/useLabStore';
+import { isLaserGogglesCompliant } from '../../../utils/sopEngine';
 
 interface SafetyGearVisualizerProps {
   position?: [number, number, number];
@@ -29,12 +30,8 @@ export function SafetyGearVisualizer({
   const hoveredStationId = useLabStore((s) => s.hoveredStationId);
   const isCuttingJob = useLabStore((s) => s.isCuttingJob);
   const interlockTriggered = useLabStore((s) => s.interlockTriggered);
-  const operatorPPE = useLabStore((s: any) => s.operatorPPE) ?? {
-    gogglesWavelength: '1064nm',
-    glovesESD: true,
-    hardhat: true,
-    coatCleanroom: true,
-  };
+  const activeFaults = useLabStore((s) => s.activeFaults);
+  const operatorPPE = useLabStore((s) => s.operatorPPE);
 
   const isESDGloves = operatorPPE?.glovesESD !== false;
 
@@ -42,17 +39,15 @@ export function SafetyGearVisualizer({
   const currentStation = activeStationId || hoveredStationId;
   const isClass4LaserActive = isCuttingJob && currentStation !== 'COATING_STATION' && currentStation !== 'SENSOR_STATION';
 
-  // Check optical safety compliance
+  // Check optical wavelength + OD safety compliance
   const isPPECompliant = useMemo(() => {
     if (!currentStation) return true;
-    if (currentStation === 'CO2_LASER' && operatorPPE?.gogglesWavelength !== '10.6um' && operatorPPE?.gogglesWavelength !== 'all-wavelength') {
-      return false;
-    }
-    if (currentStation === 'UV_LASER' && operatorPPE?.gogglesWavelength !== '355nm' && operatorPPE?.gogglesWavelength !== 'all-wavelength') {
-      return false;
-    }
-    if (currentStation === 'FIBER_LASER' && operatorPPE?.gogglesWavelength !== '1064nm' && operatorPPE?.gogglesWavelength !== 'all-wavelength') {
-      return false;
+    if (
+      currentStation === 'CO2_LASER' ||
+      currentStation === 'UV_LASER' ||
+      currentStation === 'FIBER_LASER'
+    ) {
+      return isLaserGogglesCompliant(currentStation, operatorPPE).compliant;
     }
     return true;
   }, [currentStation, operatorPPE]);
@@ -88,11 +83,108 @@ export function SafetyGearVisualizer({
     []
   );
 
+  const goggleFrameMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 }),
+    []
+  );
+
+  const goldLensMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#fef08a',
+        metalness: 0.85,
+        roughness: 0.08,
+        transparent: true,
+        opacity: 0.65,
+      }),
+    []
+  );
+
+  const amberLensMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#f97316',
+        emissive: '#ea580c',
+        emissiveIntensity: 0.2,
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.08,
+      }),
+    []
+  );
+
+  const emeraldLensMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#10b981',
+        emissive: '#059669',
+        emissiveIntensity: 0.25,
+        transparent: true,
+        opacity: 0.7,
+        roughness: 0.08,
+      }),
+    []
+  );
+
+  const esdChassisMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4 }),
+    []
+  );
+
+  const blueGloveBoxMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.5 }),
+    []
+  );
+
+  const yellowGloveBoxMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.6 }),
+    []
+  );
+
+  const hudBackdropMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#030712',
+        transparent: true,
+        opacity: 0.82,
+        roughness: 0.2,
+      }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      stainlessSteelMaterial.dispose();
+      signBoardMaterial.dispose();
+      testPlateMaterial.dispose();
+      goggleFrameMat.dispose();
+      goldLensMat.dispose();
+      amberLensMat.dispose();
+      emeraldLensMat.dispose();
+      esdChassisMat.dispose();
+      blueGloveBoxMat.dispose();
+      yellowGloveBoxMat.dispose();
+      hudBackdropMat.dispose();
+    };
+  }, [
+    stainlessSteelMaterial,
+    signBoardMaterial,
+    testPlateMaterial,
+    goggleFrameMat,
+    goldLensMat,
+    amberLensMat,
+    emeraldLensMat,
+    esdChassisMat,
+    blueGloveBoxMat,
+    yellowGloveBoxMat,
+    hudBackdropMat,
+  ]);
+
   // Animated Beacon & LED pulsing
   useFrame((state) => {
     if (beaconLightRef.current) {
       const time = state.clock.getElapsedTime();
-      if (!isPPECompliant && isClass4LaserActive) {
+      if ((!isPPECompliant && isClass4LaserActive) || activeFaults.length > 0 || interlockTriggered) {
         // Flashing amber/red warning beacon
         const flash = Math.sin(time * 12) > 0 ? 1.5 : 0.1;
         beaconLightRef.current.intensity = flash * 2.0;
@@ -192,21 +284,10 @@ export function SafetyGearVisualizer({
 
       {/* Goggle 1: CO2 Laser 10.6 µm (Gold reflective dielectric lens) */}
       <group position={[-0.2, 1.42, 0.1]}>
-        <mesh material={new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 })}>
+        <mesh material={goggleFrameMat}>
           <boxGeometry args={[0.13, 0.038, 0.035]} />
         </mesh>
-        <mesh
-          position={[0, 0, 0.018]}
-          material={
-            new THREE.MeshStandardMaterial({
-              color: '#fef08a',
-              metalness: 0.85,
-              roughness: 0.08,
-              transparent: true,
-              opacity: 0.65,
-            })
-          }
-        >
+        <mesh position={[0, 0, 0.018]} material={goldLensMat}>
           <boxGeometry args={[0.11, 0.03, 0.005]} />
         </mesh>
         <SafeText position={[0, -0.03, 0]} fontSize={0.013} color="#fef08a" anchorX="center">
@@ -216,22 +297,10 @@ export function SafetyGearVisualizer({
 
       {/* Goggle 2: UV Laser 355 nm (Amber/Orange optical filter) */}
       <group position={[0, 1.42, 0.1]}>
-        <mesh material={new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 })}>
+        <mesh material={goggleFrameMat}>
           <boxGeometry args={[0.13, 0.038, 0.035]} />
         </mesh>
-        <mesh
-          position={[0, 0, 0.018]}
-          material={
-            new THREE.MeshStandardMaterial({
-              color: '#f97316',
-              emissive: '#ea580c',
-              emissiveIntensity: 0.2,
-              transparent: true,
-              opacity: 0.72,
-              roughness: 0.08,
-            })
-          }
-        >
+        <mesh position={[0, 0, 0.018]} material={amberLensMat}>
           <boxGeometry args={[0.11, 0.03, 0.005]} />
         </mesh>
         <SafeText position={[0, -0.03, 0]} fontSize={0.013} color="#f97316" anchorX="center">
@@ -241,22 +310,10 @@ export function SafetyGearVisualizer({
 
       {/* Goggle 3: Fiber Laser 1064 nm (Emerald green optical filter) */}
       <group position={[0.2, 1.42, 0.1]}>
-        <mesh material={new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 })}>
+        <mesh material={goggleFrameMat}>
           <boxGeometry args={[0.13, 0.038, 0.035]} />
         </mesh>
-        <mesh
-          position={[0, 0, 0.018]}
-          material={
-            new THREE.MeshStandardMaterial({
-              color: '#10b981',
-              emissive: '#059669',
-              emissiveIntensity: 0.25,
-              transparent: true,
-              opacity: 0.7,
-              roughness: 0.08,
-            })
-          }
-        >
+        <mesh position={[0, 0, 0.018]} material={emeraldLensMat}>
           <boxGeometry args={[0.11, 0.03, 0.005]} />
         </mesh>
         <SafeText position={[0, -0.03, 0]} fontSize={0.013} color="#10b981" anchorX="center">
@@ -269,7 +326,7 @@ export function SafetyGearVisualizer({
          ======================================================================= */}
       <group position={[0, 1.1, 0.05]}>
         {/* Tester Chassis Box */}
-        <mesh material={new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4 })}>
+        <mesh material={esdChassisMat}>
           <boxGeometry args={[0.28, 0.22, 0.09]} />
         </mesh>
 
@@ -349,7 +406,7 @@ export function SafetyGearVisualizer({
 
         {/* Blue ESD Nitrile Glove Box */}
         <group position={[-0.12, 0.08, 0]}>
-          <mesh material={new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.5 })}>
+          <mesh material={blueGloveBoxMat}>
             <boxGeometry args={[0.18, 0.13, 0.14]} />
           </mesh>
           <SafeText
@@ -372,7 +429,7 @@ export function SafetyGearVisualizer({
 
         {/* Yellow Kevlar/Nomex Thermal Glove Box */}
         <group position={[0.12, 0.08, 0]}>
-          <mesh material={new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.6 })}>
+          <mesh material={yellowGloveBoxMat}>
             <boxGeometry args={[0.18, 0.13, 0.14]} />
           </mesh>
           <SafeText
@@ -398,16 +455,7 @@ export function SafetyGearVisualizer({
           5. LIVE OPERATOR PPE STATUS HOLOGRAPHIC FLOATING HUD BADGE
          ======================================================================= */}
       <group position={[0, 2.3, 0]}>
-        <mesh
-          material={
-            new THREE.MeshStandardMaterial({
-              color: '#030712',
-              transparent: true,
-              opacity: 0.82,
-              roughness: 0.2,
-            })
-          }
-        >
+        <mesh material={hudBackdropMat}>
           <planeGeometry args={[0.82, 0.28]} />
         </mesh>
         <SafeText

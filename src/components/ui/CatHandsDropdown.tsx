@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore, HeldItemType } from '../../store/useLabStore';
 import { sound } from '../../utils/audioSystem';
 import {
@@ -65,7 +66,14 @@ const ITEMS: DropdownItem[] = [
 ];
 
 export function CatHandsDropdown() {
-  const { heldItem, setHeldItem, mode } = useLabStore();
+  const { appMode, heldItem, setHeldItem, mode } = useLabStore(
+    useShallow((s) => ({
+      appMode: s.appMode,
+      heldItem: s.heldItem,
+      setHeldItem: s.setHeldItem,
+      mode: s.mode,
+    }))
+  );
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -82,8 +90,10 @@ export function CatHandsDropdown() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
 
-  // Arrow key navigation between options [ArrowUp / ArrowDown / ArrowLeft / ArrowRight]
+  // Arrow key navigation between options [ArrowUp / ArrowDown / ArrowLeft / ArrowRight] (Sandbox only)
   useEffect(() => {
+    if (appMode !== 'sandbox' || mode !== 'WALKING') return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't intercept when user is typing in input fields
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -123,10 +133,10 @@ export function CatHandsDropdown() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [heldItem, isOpen, setHeldItem]);
+  }, [appMode, mode, heldItem, isOpen, setHeldItem]);
 
-  // Don't show in inspection mode
-  if (mode !== 'WALKING') return null;
+  // Completely hidden outside Sandbox walking mode
+  if (appMode !== 'sandbox' || mode !== 'WALKING') return null;
 
   const activeItem = ITEMS.find((i) => i.type === heldItem) || ITEMS[0];
   const isHolding = heldItem !== 'NONE';

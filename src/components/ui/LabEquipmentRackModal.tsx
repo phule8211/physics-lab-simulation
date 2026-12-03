@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { X, TestTubes, Pipette, FlaskConical, Check, Plus, PackageCheck } from 'lucide-react';
 
@@ -8,7 +9,14 @@ export function LabEquipmentRackModal() {
     closeEquipmentModal,
     collectedEquipment,
     takeEquipmentItem,
-  } = useLabStore();
+  } = useLabStore(
+    useShallow((s) => ({
+      isEquipmentModalOpen: s.isEquipmentModalOpen,
+      closeEquipmentModal: s.closeEquipmentModal,
+      collectedEquipment: s.collectedEquipment,
+      takeEquipmentItem: s.takeEquipmentItem,
+    }))
+  );
 
   // Automatically release mouse pointer when modal opens
   useEffect(() => {
@@ -168,7 +176,9 @@ export function LabEquipmentRackModal() {
           <button
             onClick={() => {
               closeEquipmentModal();
-              document.querySelector('canvas')?.requestPointerLock();
+              if (useLabStore.getState().appMode === 'sandbox') {
+                document.querySelector('canvas')?.requestPointerLock();
+              }
             }}
             className="px-6 py-2.5 rounded-2xl bg-lab-cyan hover:bg-cyan-400 text-slate-950 text-xs font-bold transition-all shadow-lg shadow-lab-cyan/30 flex items-center space-x-2"
           >

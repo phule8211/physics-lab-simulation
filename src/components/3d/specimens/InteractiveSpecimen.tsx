@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useLabStore } from '../../../store/useLabStore';
-import { MaterialType, MATERIALS_CATALOG } from '../../../data/materialsConfig';
+import { MaterialType, resolveMaterialItem } from '../../../data/materialsConfig';
 import { Point2D, PRESET_DESIGNS } from '../../../data/vectorDesigns';
 import { COATING_FINISHES } from '../../../data/coatingFinishes';
 
@@ -97,6 +97,7 @@ export function InteractiveSpecimen({
 
   // Store bindings
   const selectedMaterial = useLabStore((s) => s.selectedMaterial);
+  const customMaterials = useLabStore((s) => s.customMaterials);
   const currentToolpaths = useLabStore((s) => s.currentToolpaths);
   const cutProgress = useLabStore((s) => s.cutProgress);
   const isPartDetached = useLabStore((s) => s.isPartDetached);
@@ -566,7 +567,7 @@ export function InteractiveSpecimen({
             color="#38bdf8"
             anchorX="center"
           >
-            {MATERIALS_CATALOG[matType]?.name || matType}
+            {resolveMaterialItem(matType, customMaterials).name}
           </SafeText>
           <SafeText
             position={[0, -0.02, 0]}

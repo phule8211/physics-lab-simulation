@@ -2,13 +2,21 @@ import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { SECOND_FLOOR_STATIONS } from '../../data/staircaseConfig';
 import { Droplets, Waves } from 'lucide-react';
 
 export function LabSinkAndFaucet() {
   const sinkConfig = SECOND_FLOOR_STATIONS.LAB_SINK;
-  const { openSinkModal, isSinkModalOpen, isSinkTapRunning, sinkWaterFlowRate } = useLabStore();
+  const { openSinkModal, isSinkModalOpen, isSinkTapRunning, sinkWaterFlowRate } = useLabStore(
+    useShallow((s) => ({
+      openSinkModal: s.openSinkModal,
+      isSinkModalOpen: s.isSinkModalOpen,
+      isSinkTapRunning: s.isSinkTapRunning,
+      sinkWaterFlowRate: s.sinkWaterFlowRate,
+    }))
+  );
   const waterStreamRef = useRef<THREE.Mesh>(null);
 
   // Animate flowing water stream wobble when tap is on

@@ -1,5 +1,11 @@
-import { MachineId } from '../types/lab';
-import { MaterialType } from '../data/materialsConfig';
+import type { MachineCalibrationProfile, MachineId, MaterialCategory, ProcessMode } from '../types/lab';
+import {
+  MATERIALS_CATALOG,
+  type MaterialItem,
+  type MaterialType,
+  resolveMaterialItem,
+} from '../data/materialsConfig';
+import { computeCalibratedBeamOptics } from '../data/calibrationProfiles';
 
 /**
  * Optical and Thermal Constants per Laser Machine Type
@@ -7,46 +13,107 @@ import { MaterialType } from '../data/materialsConfig';
  */
 export interface MachineOpticalSpec {
   wavelengthNm: number;
-  beamWaferRadiusW0Mm: number; // w0 (mm) -> beam diameter = 2*w0
-  rayleighLengthZrMm: number;
+  beamWaferRadiusW0Mm: number; // w0 (mm) -> focused spot diameter = 2*w0
+  mSquared: number; // Beam propagation quality factor M^2 (>= 1.0)
+  rayleighLengthZrMm: number; // z_R = pi * w0^2 / (M^2 * lambda) in mm
   photonEnergyEv: number;
+  operationMode: 'CW' | 'PULSED';
+  defaultPulseWidthNs: number; // Nominal pulse width tau (ns) for pulsed sources, 0 for CW
   interactionMechanism: string;
+}
+
+/**
+ * Computes exact Gaussian beam Rayleigh range z_R in mm:
+ * z_R = (pi * w0^2) / (M^2 * lambda_mm)
+ */
+export function computeRayleighLengthMm(
+  beamWaistRadiusW0Mm: number,
+  wavelengthNm: number,
+  mSquared = 1.1
+): number {
+  const w0 = Math.max(1e-4, beamWaistRadiusW0Mm);
+  const wavelengthMm = Math.max(1e-7, wavelengthNm * 1e-6);
+  const m2 = Math.max(1.0, mSquared);
+  return (Math.PI * w0 * w0) / (m2 * wavelengthMm);
+}
+
+/**
+ * Computes Gaussian beam radius w(z) at axial focal offset deltaZ (mm):
+ * w(z) = w0 * sqrt(1 + (deltaZ / z_R)^2)
+ */
+export function computeGaussianSpotRadiusMm(
+  beamWaistRadiusW0Mm: number,
+  focalOffsetMm: number,
+  rayleighLengthZrMm: number
+): number {
+  const w0 = Math.max(1e-4, beamWaistRadiusW0Mm);
+  const zR = Math.max(1e-4, rayleighLengthZrMm);
+  const ratio = focalOffsetMm / zR;
+  return w0 * Math.sqrt(1 + ratio * ratio);
+}
+
+/**
+ * Computes thermal diffusivity alpha = k / (rho * c_p) in mm^2/s.
+ */
+export function computeThermalDiffusivityMm2PerS(
+  thermalConductivityWPerMK: number,
+  densityKgM3: number,
+  heatCapacityCp: number
+): number {
+  const denom = Math.max(1, densityKgM3 * heatCapacityCp);
+  const alphaM2PerS = thermalConductivityWPerMK / denom;
+  return alphaM2PerS * 1e6;
 }
 
 export const MACHINE_OPTICAL_SPECS: Record<MachineId, MachineOpticalSpec> = {
   CO2_LASER: {
     wavelengthNm: 10600,
     beamWaferRadiusW0Mm: 0.075, // 2w0 = 0.15 mm
-    rayleighLengthZrMm: 1.8,
+    mSquared: 1.2,
+    rayleighLengthZrMm: Number(computeRayleighLengthMm(0.075, 10600, 1.2).toFixed(4)),
     photonEnergyEv: 0.117,
-    interactionMechanism: 'Kích thích dao động nhiệt phân tử mạnh (Photothermal heating & vaporization)',
+    operationMode: 'CW',
+    defaultPulseWidthNs: 0,
+    interactionMechanism: 'Kích thích dao động nhiệt phân tử mạnh (Photothermal CW heating & vaporization)',
   },
   FIBER_LASER: {
     wavelengthNm: 1064,
     beamWaferRadiusW0Mm: 0.0175, // 2w0 = 0.035 mm
-    rayleighLengthZrMm: 0.9,
+    mSquared: 1.08,
+    rayleighLengthZrMm: Number(computeRayleighLengthMm(0.0175, 1064, 1.08).toFixed(4)),
     photonEnergyEv: 1.165,
-    interactionMechanism: 'Hấp thụ điện tử tự do trong kim loại (Free-electron plasma & annealing)',
+    operationMode: 'PULSED',
+    defaultPulseWidthNs: 45,
+    interactionMechanism: 'Hấp thụ điện tử tự do trong kim loại bằng xung MOPA/Q-Switched (Free-electron plasma & annealing)',
   },
   UV_LASER: {
     wavelengthNm: 355,
     beamWaferRadiusW0Mm: 0.0075, // 2w0 = 0.015 mm
-    rayleighLengthZrMm: 0.45,
+    mSquared: 1.15,
+    rayleighLengthZrMm: Number(computeRayleighLengthMm(0.0075, 355, 1.15).toFixed(4)),
     photonEnergyEv: 3.493,
-    interactionMechanism: 'Quang phân bẻ gãy liên kết hóa học trực tiếp (Photolytic cold ablation, HAZ ≈ 0)',
+    operationMode: 'PULSED',
+    defaultPulseWidthNs: 15,
+    interactionMechanism: 'Quang phân bẻ gãy liên kết hóa học trực tiếp bằng xung tử ngoại DPSS (Photolytic cold ablation, HAZ <= 5 um)',
   },
   SENSOR_STATION: {
     wavelengthNm: 650,
     beamWaferRadiusW0Mm: 0.1,
-    rayleighLengthZrMm: 2.0,
+    mSquared: 1.2,
+    rayleighLengthZrMm: Number(computeRayleighLengthMm(0.1, 650, 1.2).toFixed(4)),
     photonEnergyEv: 1.9,
+    operationMode: 'CW',
+    defaultPulseWidthNs: 0,
     interactionMechanism: 'Cảm biến quang học đo lường & thử nghiệm',
   },
   COATING_STATION: {
     wavelengthNm: 365,
     beamWaferRadiusW0Mm: 0.2,
-    rayleighLengthZrMm: 3.0,
+    mSquared: 1.5,
+    rayleighLengthZrMm: Number(computeRayleighLengthMm(0.2, 365, 1.5).toFixed(4)),
     photonEnergyEv: 3.4,
+    operationMode: 'CW',
+    defaultPulseWidthNs: 0,
     interactionMechanism: 'Sấy trùng hợp màng sơn UV',
   },
 };
@@ -57,16 +124,65 @@ export const MACHINE_OPTICAL_SPECS: Record<MachineId, MachineOpticalSpec> = {
 export interface MaterialPhysicalSpec {
   materialId: MaterialType;
   name: string;
-  plateThicknessMm: number; // Standard workpiece stock thickness
-  densityKgM3: number; // ρ
-  ablationThresholdFthJPerCm2: number; // F_th
-  heatCapacityCp: number; // J / (kg * K)
-  vaporizationEnergyJPerMm3: number; // Enthalpy to vaporize (c_p * ΔT + L_m + L_v) in J/mm^3
-  absorptivity: Record<MachineId, number>; // A(λ) = 1 - R(λ)
-  thermalConductivityWPerMK: number;
+  category?: MaterialCategory;
+  plateThicknessMm: number; // Standard workpiece stock thickness (mm)
+  densityKgM3: number; // rho (kg/m^3)
+  ablationThresholdFthJPerCm2: number; // F_th (J/cm^2)
+  heatCapacityCp: number; // c_p (J / (kg * K))
+  vaporizationEnergyJPerMm3: number; // Enthalpy to vaporize (c_p * deltaT + L_m + L_v) in J/mm^3
+  meltingPointC?: number;
+  vaporizationTempC?: number;
+  absorptivity: Record<MachineId, number>; // A(lambda) = 1 - R(lambda)
+  thermalConductivityWPerMK: number; // k (W / (m * K))
 }
 
-export const MATERIAL_PHYSICAL_SPECS: Record<MaterialType, MaterialPhysicalSpec> = {
+export function materialItemToPhysicalSpec(item: MaterialItem): MaterialPhysicalSpec {
+  const { physics } = item;
+  const abs = physics.absorptionByWavelength;
+  return {
+    materialId: item.id,
+    name: item.name,
+    category: item.category,
+    plateThicknessMm: physics.plateThicknessMm,
+    densityKgM3: physics.densityKgM3,
+    ablationThresholdFthJPerCm2: physics.ablationThresholdFthJPerCm2,
+    heatCapacityCp: physics.heatCapacityCp,
+    vaporizationEnergyJPerMm3: physics.vaporizationEnergyJPerMm3,
+    meltingPointC: physics.meltingPointC,
+    vaporizationTempC: physics.vaporizationTempC,
+    absorptivity: {
+      CO2_LASER: abs.nm10600,
+      UV_LASER: abs.nm355,
+      FIBER_LASER: abs.nm1064,
+      SENSOR_STATION: abs.nm532,
+      COATING_STATION: abs.nm355,
+    },
+    thermalConductivityWPerMK: physics.thermalConductivityWPerMK,
+  };
+}
+
+export function resolveMaterialPhysicalSpec(
+  materialId: MaterialType,
+  customMaterials: readonly MaterialItem[] = []
+): MaterialPhysicalSpec {
+  const custom = customMaterials.find((m) => m.id === materialId);
+  if (custom) {
+    return materialItemToPhysicalSpec(custom);
+  }
+  if (MATERIAL_PHYSICAL_SPECS[materialId]) {
+    return MATERIAL_PHYSICAL_SPECS[materialId]!;
+  }
+  const fallbackItem = resolveMaterialItem(materialId, customMaterials);
+  return materialItemToPhysicalSpec(fallbackItem);
+}
+
+export type BuiltinPhysicalSpecsMap = Record<
+  'WOOD' | 'ACRYLIC' | 'STEEL' | 'ALUMINUM' | 'SILICON' | 'GLASS',
+  MaterialPhysicalSpec
+> &
+  Record<string, MaterialPhysicalSpec | undefined>;
+
+export const MATERIAL_PHYSICAL_SPECS: BuiltinPhysicalSpecsMap = {
   WOOD: {
     materialId: 'WOOD',
     name: 'Gỗ Dán Tự Nhiên (Plywood)',
@@ -110,7 +226,7 @@ export const MATERIAL_PHYSICAL_SPECS: Record<MaterialType, MaterialPhysicalSpec>
     heatCapacityCp: 500,
     vaporizationEnergyJPerMm3: 54.0, // High melting & vaporization latent heat
     absorptivity: {
-      CO2_LASER: 0.04, // Highly reflective at 10.6 µm
+      CO2_LASER: 0.04, // Highly reflective at 10.6 um
       FIBER_LASER: 0.38,
       UV_LASER: 0.60,
       SENSOR_STATION: 0.40,
@@ -260,7 +376,7 @@ export const RECOMMENDED_PROCESS_MATRIX: Record<
     speedMmS: 10,
     frequencyKhz: 20,
     mode: 'CUT',
-    expectedDepthMm: 0.08,
+    expectedDepthMm: 0.0,
     expectedKerfMm: 0.35,
     expectedRoughnessRaUm: 8.0,
     expectedContrastCm: 0.05,
@@ -276,7 +392,7 @@ export const RECOMMENDED_PROCESS_MATRIX: Record<
     speedMmS: 30,
     frequencyKhz: 20,
     mode: 'ENGRAVE',
-    expectedDepthMm: 0.02,
+    expectedDepthMm: 0.0,
     expectedKerfMm: 0.25,
     expectedRoughnessRaUm: 6.5,
     expectedContrastCm: 0.1,
@@ -476,8 +592,30 @@ export const RECOMMENDED_PROCESS_MATRIX: Record<
   },
 };
 
+export type CutEdgeStatus =
+  | 'clean'
+  | 'charring'
+  | 'melting_burr'
+  | 'cracking'
+  | 'insufficient_energy';
+
+export interface LaserSimulationOptions {
+  /** Axial focal plane offset deltaZ (mm); 0 = focused on workpiece surface */
+  focalOffsetMm?: number;
+  /** Multi-pass scan count (>= 1) */
+  passes?: number;
+  /** Pulse duration tau (ns) for pulsed lasers (UV/Fiber) */
+  pulseWidthNs?: number;
+  /** Real machine calibration profile (power efficiency, M^2, focal length, limits) */
+  calibrationProfile?: MachineCalibrationProfile;
+  /** Optional custom materials catalog for custom MaterialType lookup */
+  customMaterials?: readonly MaterialItem[];
+  /** Optional direct thermophysical override for arbitrary custom specimens */
+  materialSpecOverride?: MaterialPhysicalSpec;
+}
+
 /**
- * Result of Dynamic Physics Simulation for Given Parameters
+ * Result of Quantitative Dynamic Physics Simulation for Given Parameters
  */
 export interface LaserPhysicsResult {
   actualDepthMm: number;
@@ -493,10 +631,47 @@ export interface LaserPhysicsResult {
   surfaceFinishDescription: string;
   qualityRating: 'PERFECT' | 'OPTIMAL' | 'ACCEPTABLE' | 'POOR_OVERBURNT' | 'FAILED_UNCUT';
   scientificFeedback: string;
+
+  // Quantitative Gaussian & Thermal Physics Outputs
+  beamWaistRadiusW0Mm: number;
+  rayleighLengthZrMm: number;
+  focalOffsetMm: number;
+  spotRadiusMm: number;
+  spotDiameterMm: number;
+  peakPowerDensityWPerCm2: number;
+  fluenceJPerCm2: number;
+  absorbedFluenceJPerCm2: number;
+  ablationThresholdFthJPerCm2: number;
+  isAboveAblationThreshold: boolean;
+  thermalDiffusivityMm2PerS: number;
+  interactionTimeMs: number;
+  depthPerPassMm: number;
+  passes: number;
+  passAttenuationEfficiency: number;
+  hazWidthUm: number;
+  thermalRiskScore: number;
+  edgeStatus: CutEdgeStatus;
+
+  // Real Machine Calibration Outputs
+  nominalPowerWatts: number;
+  powerEfficiencyFactor: number;
+  effectivePowerWatts: number;
+  activeCalibrationName?: string;
 }
 
 /**
- * Computes Exact Dynamic Physics Calculations according to formulas in the PDF report
+ * Computes Quantitative Gaussian Beam + Photothermal/Photolytic Ablation Physics.
+ *
+ * Units:
+ * - powerWatts: W (J/s)
+ * - speedMmS: mm/s
+ * - frequencyKhz: kHz
+ * - focalOffsetMm: mm
+ * - w0, w(z), zR, depth, kerf: mm
+ * - hazWidthUm: um
+ * - peakPowerDensityWPerCm2: W/cm^2
+ * - fluenceJPerCm2, F_th: J/cm^2
+ * - thermalDiffusivityMm2PerS: mm^2/s
  */
 export function simulateLaserPhysics(
   powerWatts: number,
@@ -504,76 +679,198 @@ export function simulateLaserPhysics(
   frequencyKhz: number,
   machineId: MachineId,
   materialId: MaterialType,
-  mode: 'CUT' | 'ENGRAVE'
+  mode: ProcessMode | 'CUT' | 'ENGRAVE',
+  options: LaserSimulationOptions = {}
 ): LaserPhysicsResult {
-  const machine = MACHINE_OPTICAL_SPECS[machineId] || MACHINE_OPTICAL_SPECS.CO2_LASER;
-  const mat = MATERIAL_PHYSICAL_SPECS[materialId] || MATERIAL_PHYSICAL_SPECS.WOOD;
+  const baseMachine = MACHINE_OPTICAL_SPECS[machineId] || MACHINE_OPTICAL_SPECS.CO2_LASER;
+  const cal = options.calibrationProfile;
+  const calibratedOptics = cal ? computeCalibratedBeamOptics(cal) : null;
 
-  const P = Math.max(1, powerWatts);
-  const v = Math.max(1, speedMmS);
-  const f = Math.max(1, frequencyKhz) * 1000; // to Hz
+  const machine = calibratedOptics
+    ? {
+        ...baseMachine,
+        wavelengthNm: calibratedOptics.wavelengthNm,
+        beamWaferRadiusW0Mm: calibratedOptics.beamWaistRadiusW0Mm,
+        mSquared: calibratedOptics.mSquared,
+        rayleighLengthZrMm: calibratedOptics.rayleighLengthZrMm,
+        operationMode: calibratedOptics.operationMode,
+        defaultPulseWidthNs: calibratedOptics.defaultPulseWidthNs,
+      }
+    : baseMachine;
+
+  const mat =
+    options.materialSpecOverride ||
+    resolveMaterialPhysicalSpec(materialId, options.customMaterials);
+  const normalizedMode: 'CUT' | 'ENGRAVE' =
+    mode === 'CUT' || mode === 'through-cut' ? 'CUT' : 'ENGRAVE';
+
+  const powerEfficiencyFactor = cal
+    ? Math.max(0.5, Math.min(1.0, cal.powerEfficiencyFactor))
+    : 1.0;
+  const nominalPowerWatts = cal ? cal.nominalPowerWatts : Math.max(100, powerWatts);
+  const clampedSetpointP = cal ? Math.min(cal.nominalPowerWatts, Math.max(0, powerWatts)) : Math.max(0, powerWatts);
+  const P = Number((clampedSetpointP * powerEfficiencyFactor).toFixed(4));
+  const v = Math.max(0.1, speedMmS);
+  const fKhz = Math.max(1, frequencyKhz);
+  const f = fKhz * 1000; // Hz
+  const focalOffsetMm = options.focalOffsetMm ?? 0;
+  const passes = Math.max(1, Math.round(options.passes ?? 1));
+
+  // 1. Gaussian Beam Propagation: z_R & w(z)
   const w0 = machine.beamWaferRadiusW0Mm;
-  const spotDiameterMm = 2 * w0;
+  const zRMm = computeRayleighLengthMm(w0, machine.wavelengthNm, machine.mSquared);
+  const spotRadiusMm = computeGaussianSpotRadiusMm(w0, focalOffsetMm, zRMm);
+  const spotDiameterMm = 2 * spotRadiusMm;
 
-  // 1. Linear Energy Density E_L = P / v (J/mm)
+  const wCm = spotRadiusMm * 0.1;
+  const vCm = v * 0.1;
+  const spotAreaCm2 = Math.PI * wCm * wCm;
+
+  // 2. Linear Energy Density E_L = P / v (J/mm)
   const energyDensityJPerMm = Number((P / v).toFixed(4));
 
-  // 2. Pulse Overlap: η_overlap = [1 - (v / (2 * w0 * f))] * 100%
+  // 3. Interaction time t_int = 2w(z) / v (s) & Pulse Overlap
+  const interactionTimeSec = spotDiameterMm / v;
+  const interactionTimeMs = Number((interactionTimeSec * 1000).toFixed(4));
   const spatialPitch = v / f; // mm
   const overlapRatio = 1 - spatialPitch / spotDiameterMm;
-  const pulseOverlapPercent = Number((Math.max(-100, Math.min(99.9, overlapRatio * 100))).toFixed(1));
+  const pulseOverlapPercent = Number(
+    Math.max(-100, Math.min(99.9, overlapRatio * 100)).toFixed(1)
+  );
 
-  // 3. Absorptivity A(λ)
-  const A = mat.absorptivity[machineId] ?? 0.1;
+  // 4. Peak Power Density I0 (W/cm^2) & Incident Fluence F (J/cm^2): CW vs Pulsed
+  let peakPowerDensityWPerCm2 = 0;
+  let fluenceJPerCm2 = 0;
 
-  // If material is blocked or highly reflective:
-  const isReflective = A < 0.08 && (materialId === 'STEEL' || materialId === 'ACRYLIC');
-
-  // 4. Theoretical Cut Depth d_cut (mm)
-  // Formula: d_cut = (A * P) / [ 2*w0 * v * E_vaporization ]
-  // E_vaporization is in J/mm^3
-  let rawDepthMm = 0;
-  if (!isReflective) {
-    const volumetricAblationEnergy = mat.vaporizationEnergyJPerMm3; // J/mm^3
-    const effectivePower = P * A;
-    // Swept area per second = spotDiameterMm * v (mm^2/s)
-    // d = effectivePower / (spotDiameterMm * v * Ev)
-    rawDepthMm = effectivePower / (spotDiameterMm * v * volumetricAblationEnergy);
-
-    // Apply frequency coupling boost when pulse overlap > 75% (heat accumulation effect)
-    if (pulseOverlapPercent > 75) {
-      const heatAccumulationFactor = 1.0 + ((pulseOverlapPercent - 75) / 25) * 0.25;
-      rawDepthMm *= heatAccumulationFactor;
-    }
+  if (machine.operationMode === 'CW') {
+    // CW Gaussian beam: I0 = 2P / (pi * w(z)^2), centerline dwell fluence = sqrt(2/pi) * P / (w * v)
+    peakPowerDensityWPerCm2 = (2 * P) / spotAreaCm2;
+    fluenceJPerCm2 = Math.sqrt(2 / Math.PI) * (P / (wCm * vCm));
+  } else {
+    // Pulsed Q-Switched / MOPA / UV-DPSS regime
+    const pulseWidthNs = Math.max(1, options.pulseWidthNs ?? machine.defaultPulseWidthNs ?? 20);
+    const tauSec = pulseWidthNs * 1e-9;
+    const pulseEnergyJ = P / f;
+    const peakPulsePowerW = pulseEnergyJ / tauSec;
+    peakPowerDensityWPerCm2 = (2 * peakPulsePowerW) / spotAreaCm2;
+    fluenceJPerCm2 = (2 * pulseEnergyJ) / spotAreaCm2;
   }
 
-  // Round raw depth
-  const actualDepthMm = Number(Math.max(0.001, rawDepthMm).toFixed(3));
+  // 5. Wavelength-Specific Absorptivity A(lambda) & Threshold Check
+  const A = mat.absorptivity[machineId] ?? 0.1;
+  const absorbedFluenceJPerCm2 = A * fluenceJPerCm2;
+  const resolvedCategory = mat.category ?? MATERIALS_CATALOG[materialId]?.category;
+  const isReflective =
+    A <= 0.05 &&
+    (materialId === 'STEEL' ||
+      materialId === 'SILICON' ||
+      (resolvedCategory !== undefined &&
+        resolvedCategory !== 'Phi kim hữu cơ' &&
+        machine.wavelengthNm >= 5000));
+  const isTransparent = A <= 0.05 && !isReflective;
+  const ablationThreshold = mat.ablationThresholdFthJPerCm2;
+  const isAboveAblationThreshold =
+    !isReflective && !isTransparent && P > 0 && absorbedFluenceJPerCm2 > ablationThreshold;
+
+  // 6. Thermal Diffusivity alpha = k / (rho * c_p) & Thermal Diffusion Length
+  const thermalDiffusivityMm2PerS = computeThermalDiffusivityMm2PerS(
+    mat.thermalConductivityWPerMK,
+    mat.densityKgM3,
+    mat.heatCapacityCp
+  );
+  const thermalDiffusionLengthMm = Math.sqrt(
+    4 * thermalDiffusivityMm2PerS * interactionTimeSec
+  );
+
+  // 7. Kerf Width (mm): optical spot 2w(z) + lateral thermal expansion (strictly grows with |deltaZ|)
+  const thermalCouplingKerf =
+    machineId === 'UV_LASER' ? 0.03 : machineId === 'FIBER_LASER' ? 0.25 : 0.24;
+  const effectiveLinePowerRatio = Math.min(2.0, (A * P) / Math.max(0.5, v * 0.2));
+  const thermalKerfMm =
+    !isReflective && !isTransparent && P > 0
+      ? thermalDiffusionLengthMm * thermalCouplingKerf * effectiveLinePowerRatio
+      : 0;
+  const kerfWidthMm = Number((spotDiameterMm + thermalKerfMm).toFixed(4));
+
+  // 8. Ablation Depth per Pass & Multi-Pass Aspect-Ratio Attenuation
+  let depthPerPassRaw = 0;
+  let cumulativeDepthRaw = 0;
+  let passAttenuationEfficiency = 0;
+
+  if (isAboveAblationThreshold) {
+    const excessRatio = 1 - ablationThreshold / absorbedFluenceJPerCm2;
+    depthPerPassRaw =
+      (A * P * excessRatio) / (spotDiameterMm * v * mat.vaporizationEnergyJPerMm3);
+
+    // Pulse overlap heat accumulation coupling (> 75%)
+    if (pulseOverlapPercent > 75) {
+      const heatAccumulationFactor = 1.0 + ((pulseOverlapPercent - 75) / 25) * 0.25;
+      depthPerPassRaw *= heatAccumulationFactor;
+    }
+
+    // Aspect-ratio & Rayleigh defocus attenuation across multi-pass deep trenching
+    const aspectAttenuationK = 0.14;
+    const effectiveKerfForAR = Math.max(0.02, kerfWidthMm);
+    for (let passIdx = 0; passIdx < passes; passIdx++) {
+      const aspectRatio = cumulativeDepthRaw / effectiveKerfForAR;
+      const depthDefocusFactor = 1 + Math.pow(cumulativeDepthRaw / (2 * zRMm), 2);
+      const passEfficiency =
+        1 / ((1 + aspectAttenuationK * aspectRatio) * depthDefocusFactor);
+      cumulativeDepthRaw += depthPerPassRaw * passEfficiency;
+    }
+
+    passAttenuationEfficiency =
+      passes > 0 && depthPerPassRaw > 0
+        ? cumulativeDepthRaw / (passes * depthPerPassRaw)
+        : 0;
+  }
+
+  const depthPerPassMm = Number(depthPerPassRaw.toFixed(4));
+  const actualDepthMm = Number(cumulativeDepthRaw.toFixed(4));
   const targetThicknessMm = mat.plateThicknessMm;
 
-  // Check cut-through status
   const cutThroughPercentage = Number(
     Math.min(100, Math.max(0, (actualDepthMm / targetThicknessMm) * 100)).toFixed(1)
   );
-  const isCutThrough = mode === 'CUT' && cutThroughPercentage >= 98.0 && !isReflective;
+  const isCutThrough =
+    normalizedMode === 'CUT' &&
+    isAboveAblationThreshold &&
+    cutThroughPercentage >= 98.0 &&
+    !isReflective;
 
-  // 5. Kerf Width (mm)
-  // Expands beyond 2w0 due to excess thermal dissipation
-  let thermalExpansion = (energyDensityJPerMm / 4.0) * (mat.thermalConductivityWPerMK / 50.0);
-  if (machineId === 'UV_LASER') thermalExpansion *= 0.1; // cold ablation
-  const kerfWidthMm = Number(Math.max(spotDiameterMm, spotDiameterMm * (1 + thermalExpansion * 0.4)).toFixed(3));
+  // 9. Heat-Affected Zone (HAZ) Width in micrometers (um)
+  let hazWidthUm = 0;
+  if (!isReflective && !isTransparent && P > 0) {
+    const diffusionUm = thermalDiffusionLengthMm * 1000;
+    const regimeFactor =
+      machineId === 'UV_LASER'
+        ? 0.025
+        : machineId === 'FIBER_LASER'
+        ? 0.22 + 0.18 * (Math.max(0, pulseOverlapPercent) / 100)
+        : 1.0;
 
-  // 6. Surface Roughness Ra (µm)
-  // Low overlap (< 30%) leaves micro-craters -> rough.
-  // High overlap (> 85%) polishes or creates smooth oxides.
+    const linearAbsorbedEnergy = (A * P) / v;
+    const energyLoadFactor = isAboveAblationThreshold
+      ? Math.min(3.2, Math.max(0.45, 0.45 + 0.35 * linearAbsorbedEnergy))
+      : 0.25 * Math.min(1.0, absorbedFluenceJPerCm2 / Math.max(1e-4, ablationThreshold));
+    const multiPassThermalFactor = 1 + 0.14 * Math.log(passes);
+
+    hazWidthUm = Number(
+      (diffusionUm * regimeFactor * energyLoadFactor * multiPassThermalFactor).toFixed(2)
+    );
+  }
+
+  // 10. Surface Roughness Ra (um)
   let roughnessRaUm = 1.5;
-  if (pulseOverlapPercent < 30) {
+  if (!isAboveAblationThreshold || isReflective) {
+    roughnessRaUm = isReflective ? 8.0 : 0.2;
+  } else if (pulseOverlapPercent < 30) {
     roughnessRaUm = 4.2 + (1 - pulseOverlapPercent / 30) * 3.5;
   } else if (pulseOverlapPercent > 80) {
-    if (materialId === 'ACRYLIC' && machineId === 'CO2_LASER' && mode === 'CUT') {
-      roughnessRaUm = 0.25 + (100 - pulseOverlapPercent) * 0.01; // flame polished
+    if (materialId === 'ACRYLIC' && machineId === 'CO2_LASER' && normalizedMode === 'CUT') {
+      roughnessRaUm = 0.25 + (100 - pulseOverlapPercent) * 0.01;
     } else if (materialId === 'STEEL' && machineId === 'FIBER_LASER') {
-      roughnessRaUm = 0.2 + (100 - pulseOverlapPercent) * 0.008; // dark annealing
+      roughnessRaUm = 0.2 + (100 - pulseOverlapPercent) * 0.008;
     } else if (machineId === 'UV_LASER') {
       roughnessRaUm = 0.15 + (100 - pulseOverlapPercent) * 0.005;
     } else {
@@ -584,7 +881,74 @@ export function simulateLaserPhysics(
   }
   roughnessRaUm = Number(Math.max(0.1, roughnessRaUm).toFixed(2));
 
-  // 7. Optical Contrast CM & Surface Appearance
+  // 11. Thermal Risk Score (0 - 100) & Cut Edge Status
+  const resolvedMatCategory = mat.category ?? MATERIALS_CATALOG[materialId]?.category;
+  const isBrittle =
+    materialId === 'GLASS' ||
+    materialId === 'SILICON' ||
+    resolvedMatCategory === 'Vật liệu vô cơ / Bán dẫn';
+  const isOrganic =
+    materialId === 'WOOD' ||
+    (resolvedMatCategory === 'Phi kim hữu cơ' && mat.densityKgM3 < 950);
+
+  const hazToleranceByMaterial: Record<string, number> = {
+    WOOD: 260,
+    ACRYLIC: 180,
+    STEEL: 120,
+    ALUMINUM: 80,
+    SILICON: 35,
+    GLASS: 45,
+  };
+  const categoryFallbackTolerance = isBrittle ? 45 : isOrganic ? 240 : 120;
+  const hazTolerance = hazToleranceByMaterial[materialId] ?? categoryFallbackTolerance;
+
+  let thermalRiskScore = 0;
+  if (isReflective) {
+    thermalRiskScore = 95;
+  } else if (P > 0 && isAboveAblationThreshold) {
+    const hazRisk = Math.min(50, (hazWidthUm / hazTolerance) * 28);
+    const overloadBase = Math.max(
+      0,
+      Math.log10(Math.max(1, absorbedFluenceJPerCm2 / Math.max(1e-4, ablationThreshold))) * 12
+    );
+    const uvColdScale = machineId === 'UV_LASER' ? 0.15 : 1.0;
+    const fluenceOverloadRisk = Math.min(35, overloadBase * uvColdScale);
+    const dwellRisk = Math.min(
+      20,
+      (interactionTimeMs * 0.4 + (passes - 1) * 1.2) *
+        (machineId === 'UV_LASER' ? 0.2 : machineId === 'FIBER_LASER' ? 0.5 : 1.0)
+    );
+    const brittleThermalShock =
+      isBrittle && machineId === 'CO2_LASER' ? 35 : 0;
+
+    thermalRiskScore = Math.round(
+      Math.min(100, Math.max(0, hazRisk + fluenceOverloadRisk + dwellRisk + brittleThermalShock))
+    );
+  } else if (P > 0) {
+    // Sub-threshold harmless surface warming
+    thermalRiskScore = Math.round(
+      Math.min(10, (absorbedFluenceJPerCm2 / Math.max(1e-4, ablationThreshold)) * 10)
+    );
+  }
+
+  let edgeStatus: CutEdgeStatus = 'clean';
+  if (
+    isReflective ||
+    !isAboveAblationThreshold ||
+    (normalizedMode === 'CUT' && !isCutThrough)
+  ) {
+    edgeStatus = 'insufficient_energy';
+  } else if (isBrittle && machineId !== 'UV_LASER' && thermalRiskScore >= 45) {
+    edgeStatus = 'cracking';
+  } else if (isOrganic && (thermalRiskScore >= 60 || (energyDensityJPerMm > 5.5 && normalizedMode === 'CUT'))) {
+    edgeStatus = 'charring';
+  } else if (!isOrganic && !isBrittle && thermalRiskScore >= 60) {
+    edgeStatus = 'melting_burr';
+  } else if (isBrittle && thermalRiskScore >= 60) {
+    edgeStatus = 'cracking';
+  }
+
+  // 12. Optical Contrast CM & Surface Appearance Descriptions
   let contrastRatioCm = 0.85;
   let hazQuality = 'Tối ưu (Mép cắt sắc nét, không biến tính)';
   let surfaceFinishDescription = 'Đường nét gia công chuẩn xác theo mô hình vật lý quang học';
@@ -595,67 +959,78 @@ export function simulateLaserPhysics(
     qualityRating = 'FAILED_UNCUT';
     contrastRatioCm = 0.05;
     hazQuality = 'NGUY HIỂM: Phản xạ quang học > 95%';
-    surfaceFinishDescription = 'Tia laser dội ngược, không hấp thụ năng lượng. Nguy cơ hỏng thấu kính!';
+    surfaceFinishDescription =
+      'Tia laser dội ngược, không hấp thụ năng lượng. Nguy cơ hỏng thấu kính!';
     scientificFeedback = `Hệ số hấp thụ A(λ) của ${mat.name} tại bước sóng của máy chỉ đạt ${(A * 100).toFixed(0)}%. Hầu như toàn bộ chùm tia bị phản xạ.`;
-  } else if (mode === 'CUT') {
+  } else if (!isAboveAblationThreshold) {
+    qualityRating = 'FAILED_UNCUT';
+    contrastRatioCm = 0.05;
+    hazQuality = `Dưới ngưỡng bốc bay (F_abs = ${absorbedFluenceJPerCm2.toFixed(2)} < F_th = ${ablationThreshold} J/cm²)`;
+    surfaceFinishDescription =
+      'Mật độ năng lượng chưa đạt ngưỡng phá vỡ liên kết/bốc bay (depth = 0 mm).';
+    scientificFeedback = `Fluence hấp thụ đạt ${absorbedFluenceJPerCm2.toFixed(2)} J/cm², thấp hơn ngưỡng vật liệu F_th = ${ablationThreshold} J/cm². Cần tăng công suất P, giảm tốc độ v hoặc đưa tiêu cự về Δz ≈ 0.`;
+  } else if (normalizedMode === 'CUT') {
     if (isCutThrough) {
-      if (energyDensityJPerMm > 5.5 && materialId === 'WOOD') {
+      if (edgeStatus === 'charring' || (energyDensityJPerMm > 5.5 && materialId === 'WOOD')) {
         qualityRating = 'POOR_OVERBURNT';
         contrastRatioCm = 0.95;
-        hazQuality = 'Quá nhiệt (Cháy sém nặng & viền ám khói rộng HAZ > 0.45mm)';
-        surfaceFinishDescription = 'Cắt đứt hoàn toàn nhưng mép cắt bị than hóa sâu và ám khói đậm do năng lượng tuyến tính E_L quá cao.';
-        scientificFeedback = `Mật độ năng lượng đường E_L = ${energyDensityJPerMm} J/mm vượt ngưỡng tối ưu. Lớp than hóa chuyển sang tro xám và viền khói nhựa gỗ ngưng tụ rộng. Khuyên giảm công suất P hoặc tăng tốc độ v.`;
-      } else if (materialId === 'ACRYLIC' && roughnessRaUm <= 0.4) {
+        hazQuality = `Quá nhiệt (Cháy sém nặng HAZ = ${hazWidthUm.toFixed(0)} µm, rủi ro ${thermalRiskScore}/100)`;
+        surfaceFinishDescription =
+          'Cắt đứt hoàn toàn nhưng mép cắt bị than hóa sâu và ám khói đậm do năng lượng tuyến tính E_L quá cao.';
+        scientificFeedback = `Mật độ năng lượng đường E_L = ${energyDensityJPerMm} J/mm vượt ngưỡng tối ưu, HAZ đạt ${hazWidthUm.toFixed(1)} µm. Khuyên giảm P hoặc tăng v.`;
+      } else if (materialId === 'ACRYLIC' && roughnessRaUm <= 0.4 && edgeStatus === 'clean') {
         qualityRating = 'PERFECT';
         contrastRatioCm = 0.12;
-        hazQuality = 'Hoàn hảo (Mép cắt bóng gương Flame-polished)';
-        surfaceFinishDescription = 'Cắt đứt 100% cực đẹp, nhiệt độ làm phẳng thành vách tự nhiên, độ nhám Ra = 0.35 µm như kính.';
+        hazQuality = `Hoàn hảo (Mép cắt bóng gương Flame-polished, HAZ = ${hazWidthUm.toFixed(0)} µm)`;
+        surfaceFinishDescription =
+          'Cắt đứt 100% cực đẹp, nhiệt độ làm phẳng thành vách tự nhiên, độ nhám Ra = 0.35 µm như kính.';
         scientificFeedback = `Vận tốc và công suất duy trì trạng thái nóng chảy êm dịu, sức căng bề mặt tự làm phẳng vách cắt PMMA theo cơ chế Flame-polished chuẩn kịch bản KB-04.`;
       } else {
         qualityRating = 'PERFECT';
         contrastRatioCm = 0.9;
-        hazQuality = 'Chuẩn công nghiệp (Vách cắt thẳng đứng, HAZ tối thiểu)';
-        surfaceFinishDescription = `Cắt đứt xuyên thấu 100% (${actualDepthMm}mm / ${targetThicknessMm}mm). Chi tiết tách rời nhẹ nhàng.`;
-        scientificFeedback = `Năng lượng nạp vừa đủ để hóa hơi toàn bộ tiết diện rãnh cắt (${A * 100}% hấp thụ). Tỷ lệ chồng lấp xung η_overlap = ${pulseOverlapPercent}% đảm bảo vách thẳng.`;
+        hazQuality = `Chuẩn công nghiệp (Vách cắt thẳng đứng, HAZ = ${hazWidthUm.toFixed(1)} µm)`;
+        surfaceFinishDescription = `Cắt đứt xuyên thấu 100% (${actualDepthMm.toFixed(2)}mm / ${targetThicknessMm}mm). Chi tiết tách rời nhẹ nhàng.`;
+        scientificFeedback = `Năng lượng nạp vừa đủ để hóa hơi toàn bộ tiết diện rãnh cắt (${(A * 100).toFixed(0)}% hấp thụ). Chồng lấp xung η = ${pulseOverlapPercent}% đảm bảo vách thẳng.`;
       }
     } else {
       qualityRating = 'FAILED_UNCUT';
       contrastRatioCm = 0.6;
-      hazQuality = `CẮT KHÔNG ĐỨT (Độ sâu chỉ đạt ${actualDepthMm}mm / ${targetThicknessMm}mm - ${cutThroughPercentage}%)`;
-      surfaceFinishDescription = 'Chi tiết bị dính kẹt trong phôi, không thể nhấc rời do năng lượng không đủ xuyên thủng tấm!';
-      scientificFeedback = `Năng lượng tuyến tính E_L = ${energyDensityJPerMm} J/mm không đủ bù đắp ẩn nhiệt hóa hơi của vật liệu. Cần tăng công suất P hoặc giảm tốc độ v để đạt độ sâu ${targetThicknessMm}mm.`;
+      hazQuality = `CẮT KHÔNG ĐỨT (Độ sâu chỉ đạt ${actualDepthMm.toFixed(2)}mm / ${targetThicknessMm}mm - ${cutThroughPercentage}%)`;
+      surfaceFinishDescription =
+        'Chi tiết bị dính kẹt trong phôi, không thể nhấc rời do năng lượng không đủ xuyên thủng tấm!';
+      scientificFeedback = `Fluence hấp thụ ${absorbedFluenceJPerCm2.toFixed(1)} J/cm² chưa đủ cắt xuyên ${targetThicknessMm}mm (độ sâu ${actualDepthMm.toFixed(2)}mm). Cần tăng P, giảm v, chỉnh tiêu cự Δz về 0 hoặc tăng số lượt passes.`;
     }
   } else {
     // ENGRAVE MODE
-    if (energyDensityJPerMm > 1.2 && materialId === 'WOOD') {
+    if (edgeStatus === 'charring' || (energyDensityJPerMm > 1.2 && materialId === 'WOOD')) {
       qualityRating = 'POOR_OVERBURNT';
       contrastRatioCm = 0.92;
-      hazQuality = 'Khắc quá sâu & cháy đen mép biên';
-      surfaceFinishDescription = `Rãnh khắc sâu ${actualDepthMm}mm với viền ám khói rộng do nhiệt phân quá mức.`;
+      hazQuality = `Khắc quá sâu & cháy đen mép biên (HAZ = ${hazWidthUm.toFixed(0)} µm)`;
+      surfaceFinishDescription = `Rãnh khắc sâu ${actualDepthMm.toFixed(3)}mm với viền ám khói rộng do nhiệt phân quá mức.`;
       scientificFeedback = `Năng lượng E_L quá cao làm than hóa không kiểm soát. Nên giảm P xuống 10-18W hoặc tăng v lên 200-300mm/s.`;
-    } else if (materialId === 'STEEL' && machineId === 'FIBER_LASER' && frequencyKhz >= 60) {
+    } else if (materialId === 'STEEL' && machineId === 'FIBER_LASER' && fKhz >= 60) {
       qualityRating = 'PERFECT';
       contrastRatioCm = 0.88;
-      hazQuality = 'Đạt chuẩn Dark Annealing (Màng oxit mịn bóng, không ăn mòn)';
+      hazQuality = `Đạt chuẩn Dark Annealing (Màng oxit mịn bóng, HAZ = ${hazWidthUm.toFixed(1)} µm)`;
       surfaceFinishDescription = `Vết khắc màu đen sâu sang trọng, lớp oxit Fe3O4/Cr2O3 dày ~260nm bảo vệ kim loại, Ra = ${roughnessRaUm} µm.`;
-      scientificFeedback = `Tần số cao ${frequencyKhz} kHz (η_overlap = ${pulseOverlapPercent}%) tạo trường nhiệt đồng nhất 820 °C, kích hoạt màng mỏng oxit chống gỉ chuẩn kịch bản KB-05.`;
+      scientificFeedback = `Tần số cao ${fKhz} kHz (η_overlap = ${pulseOverlapPercent}%) tạo trường nhiệt đồng nhất 820 °C, kích hoạt màng mỏng oxit chống gỉ chuẩn kịch bản KB-05.`;
     } else if (materialId === 'ACRYLIC' && machineId === 'CO2_LASER') {
       qualityRating = 'PERFECT';
       contrastRatioCm = 0.78;
-      hazQuality = 'Khắc sương tuyết Frosted White (Độ đục 86%)';
-      surfaceFinishDescription = `Vết khắc trắng đục mịn màng từ hàng triệu vi bọt khí tán xạ Mie, độ sâu ${actualDepthMm}mm.`;
+      hazQuality = `Khắc sương tuyết Frosted White (HAZ = ${hazWidthUm.toFixed(1)} µm)`;
+      surfaceFinishDescription = `Vết khắc trắng đục mịn màng từ hàng triệu vi bọt khí tán xạ Mie, độ sâu ${actualDepthMm.toFixed(3)}mm.`;
       scientificFeedback = `Mật độ năng lượng bóc tách vừa đủ kích hoạt monomer MMA sôi mà không làm chảy dính thành vách, chuẩn kịch bản KB-03.`;
     } else if (machineId === 'UV_LASER') {
       qualityRating = 'PERFECT';
       contrastRatioCm = 0.9;
-      hazQuality = 'Gia công lạnh quang hóa Cold Ablation (HAZ = 0)';
-      surfaceFinishDescription = `Rãnh khắc vi mô ${actualDepthMm}mm sắc sảo từng nanomet, không sinh nhiệt lan truyền.`;
+      hazQuality = `Gia công lạnh quang hóa Cold Ablation (HAZ = ${hazWidthUm.toFixed(2)} µm)`;
+      surfaceFinishDescription = `Rãnh khắc vi mô ${actualDepthMm.toFixed(3)}mm sắc sảo từng nanomet, không sinh nhiệt lan truyền.`;
       scientificFeedback = `Năng lượng photon 3.49 eV phá vỡ trực tiếp liên kết hóa học mà không cần nung nóng mạng tinh thể.`;
     } else {
       qualityRating = 'OPTIMAL';
       contrastRatioCm = 0.82;
-      hazQuality = 'Đạt yêu cầu tương phản quang học';
-      surfaceFinishDescription = `Độ sâu vết khắc ${actualDepthMm}mm, độ nhám Ra = ${roughnessRaUm} µm.`;
+      hazQuality = `Đạt yêu cầu tương phản quang học (HAZ = ${hazWidthUm.toFixed(1)} µm)`;
+      surfaceFinishDescription = `Độ sâu vết khắc ${actualDepthMm.toFixed(3)}mm, độ nhám Ra = ${roughnessRaUm} µm.`;
       scientificFeedback = `Động học nhiệt phân diễn ra ổn định với hệ số chồng lấp xung η_overlap = ${pulseOverlapPercent}%.`;
     }
   }
@@ -674,6 +1049,30 @@ export function simulateLaserPhysics(
     surfaceFinishDescription,
     qualityRating,
     scientificFeedback,
+
+    beamWaistRadiusW0Mm: w0,
+    rayleighLengthZrMm: Number(zRMm.toFixed(4)),
+    focalOffsetMm,
+    spotRadiusMm: Number(spotRadiusMm.toFixed(5)),
+    spotDiameterMm: Number(spotDiameterMm.toFixed(5)),
+    peakPowerDensityWPerCm2: Number(peakPowerDensityWPerCm2.toFixed(2)),
+    fluenceJPerCm2: Number(fluenceJPerCm2.toFixed(4)),
+    absorbedFluenceJPerCm2: Number(absorbedFluenceJPerCm2.toFixed(4)),
+    ablationThresholdFthJPerCm2: ablationThreshold,
+    isAboveAblationThreshold,
+    thermalDiffusivityMm2PerS: Number(thermalDiffusivityMm2PerS.toFixed(4)),
+    interactionTimeMs,
+    depthPerPassMm,
+    passes,
+    passAttenuationEfficiency: Number(passAttenuationEfficiency.toFixed(4)),
+    hazWidthUm,
+    thermalRiskScore,
+    edgeStatus,
+
+    nominalPowerWatts,
+    powerEfficiencyFactor,
+    effectivePowerWatts: Number(P.toFixed(2)),
+    activeCalibrationName: cal?.name,
   };
 }
 
@@ -683,44 +1082,76 @@ export function simulateLaserPhysics(
 export function getRecommendedParameters(
   machineId: MachineId,
   materialId: MaterialType,
-  mode: 'CUT' | 'ENGRAVE'
+  mode: ProcessMode | 'CUT' | 'ENGRAVE',
+  options?: {
+    customMaterials?: readonly MaterialItem[];
+    calibrationProfile?: MachineCalibrationProfile;
+  }
 ): RecommendedSettings {
-  const key = `${machineId}_${materialId}_${mode}`;
-  const directMatch = RECOMMENDED_PROCESS_MATRIX[key];
-  if (directMatch) return directMatch;
-
-  // Fallback defaults
-  const mat = MATERIAL_PHYSICAL_SPECS[materialId] || MATERIAL_PHYSICAL_SPECS.WOOD;
-  if (mode === 'CUT') {
+  const normalizedMode: 'CUT' | 'ENGRAVE' =
+    mode === 'CUT' || mode === 'through-cut' ? 'CUT' : 'ENGRAVE';
+  const key = `${machineId}_${materialId}_${normalizedMode}`;
+  const cal = options?.calibrationProfile;
+  const clampToCalibration = (rec: RecommendedSettings): RecommendedSettings => {
+    if (!cal) return rec;
+    const adjustedPower = Math.min(
+      cal.nominalPowerWatts,
+      Math.max(1, Number((rec.powerWatts / Math.max(0.5, cal.powerEfficiencyFactor)).toFixed(1)))
+    );
+    const clampedSpeed = Math.min(cal.speedRangeMmS.max, Math.max(cal.speedRangeMmS.min, rec.speedMmS));
+    const clampedFreq = Math.min(cal.frequencyRangeKhz.max, Math.max(cal.frequencyRangeKhz.min, rec.frequencyKhz));
     return {
-      powerWatts: Math.min(100, Math.round(mat.vaporizationEnergyJPerMm3 * 1.5 + 30)),
-      speedMmS: 15,
-      frequencyKhz: 20,
+      ...rec,
+      powerWatts: adjustedPower,
+      speedMmS: clampedSpeed,
+      frequencyKhz: clampedFreq,
+    };
+  };
+
+  const directMatch = RECOMMENDED_PROCESS_MATRIX[key];
+  if (directMatch) return clampToCalibration(directMatch);
+
+  // Dynamic defaults for custom materials
+  const mat = resolveMaterialPhysicalSpec(materialId, options?.customMaterials);
+  const abs = Math.max(0.02, mat.absorptivity[machineId] ?? 0.5);
+  const isCompatible = abs > 0.08;
+  const maxAllowedPower = cal ? cal.nominalPowerWatts : 100;
+
+  if (normalizedMode === 'CUT') {
+    const rawP = Math.round((mat.vaporizationEnergyJPerMm3 * mat.plateThicknessMm * 1.1) / Math.max(0.15, abs));
+    const powerWatts = Math.min(maxAllowedPower, Math.max(2, rawP));
+    const speedMmS = isCompatible ? Math.max(5, Math.min(35, Math.round(18 * abs))) : 15;
+    return clampToCalibration({
+      powerWatts,
+      speedMmS,
+      frequencyKhz: machineId === 'CO2_LASER' ? 12 : 40,
       mode: 'CUT',
-      expectedDepthMm: mat.plateThicknessMm + 0.2,
-      expectedKerfMm: 0.15,
+      expectedDepthMm: isCompatible ? Number((mat.plateThicknessMm * 1.05).toFixed(2)) : 0,
+      expectedKerfMm: 0.16,
       expectedRoughnessRaUm: 1.8,
       expectedContrastCm: 0.85,
-      surfaceFinishDescription: `Cắt đứt xuyên phôi ${mat.plateThicknessMm}mm tiêu chuẩn`,
-      scientificRationale: `Thông số tiêu chuẩn giúp năng lượng tuyến tính đạt ngưỡng bốc hơi vật liệu ${mat.name} với hệ số an toàn 15%.`,
-      standardScenarioCode: 'KB-STD-CUT',
-      isCompatible: true,
-    };
-  } else {
-    return {
-      powerWatts: 18,
-      speedMmS: 200,
-      frequencyKhz: 30,
-      mode: 'ENGRAVE',
-      expectedDepthMm: 0.1,
-      expectedKerfMm: 0.12,
-      expectedRoughnessRaUm: 1.2,
-      expectedContrastCm: 0.82,
-      surfaceFinishDescription: 'Khắc bề mặt sắc nét, tương phản quang học cao',
-      scientificRationale: `Tốc độ quét 200 mm/s tạo độ chồng lấp xung tối ưu trên ${mat.name}, đảm bảo không cháy xém hay biến tính cấu trúc lân cận.`,
-      standardScenarioCode: 'KB-STD-ENGRAVE',
-      isCompatible: true,
-    };
+      surfaceFinishDescription: isCompatible
+        ? `Cắt đứt xuyên phôi ${mat.plateThicknessMm}mm (${mat.name})`
+        : `Hấp thụ quá thấp tại bước sóng này (A = ${(abs * 100).toFixed(0)}%)`,
+      scientificRationale: `Tính toán từ ngưỡng F_th = ${mat.ablationThresholdFthJPerCm2} J/cm², enthalpy = ${mat.vaporizationEnergyJPerMm3} J/mm³ và hệ số hấp thụ A = ${(abs * 100).toFixed(0)}%.`,
+      standardScenarioCode: 'CUSTOM-CUT',
+      isCompatible,
+    });
   }
+  return clampToCalibration({
+    powerWatts: Math.min(maxAllowedPower, Math.max(2, Math.round(maxAllowedPower * 0.28))),
+    speedMmS: machineId === 'CO2_LASER' ? 180 : 600,
+    frequencyKhz: machineId === 'CO2_LASER' ? 20 : 50,
+    mode: 'ENGRAVE',
+    expectedDepthMm: 0.08,
+    expectedKerfMm: 0.12,
+    expectedRoughnessRaUm: 1.2,
+    expectedContrastCm: 0.82,
+    surfaceFinishDescription: isCompatible
+      ? `Khắc bề mặt sắc nét trên ${mat.name}`
+      : `Không tương thích do A = ${(abs * 100).toFixed(0)}%`,
+    scientificRationale: `Tốc độ quét cao giúp giới hạn HAZ trong giới hạn an toàn cho ${mat.name}.`,
+    standardScenarioCode: 'CUSTOM-ENGRAVE',
+    isCompatible,
+  });
 }
-

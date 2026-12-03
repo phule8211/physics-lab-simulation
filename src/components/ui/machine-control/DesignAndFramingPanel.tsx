@@ -2,7 +2,7 @@ import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { AlertTriangle, ArrowLeft, ArrowRight, PenTool, Scan } from 'lucide-react';
 import { useLabStore } from '../../../store/useLabStore';
-import { MATERIALS_CATALOG } from '../../../data/materialsConfig';
+import { resolveMaterialItem } from '../../../data/materialsConfig';
 import { useDesignBoundingBox } from './hooks/useMachineTelemetry';
 
 interface DesignAndFramingPanelProps {
@@ -19,6 +19,7 @@ export const DesignAndFramingPanel: React.FC<DesignAndFramingPanelProps> = ({
 }) => {
   const {
     selectedMaterial,
+    customMaterials,
     currentDesignName,
     isFraming,
     openDesignModal,
@@ -28,6 +29,7 @@ export const DesignAndFramingPanel: React.FC<DesignAndFramingPanelProps> = ({
   } = useLabStore(
     useShallow((s) => ({
       selectedMaterial: s.selectedMaterial,
+      customMaterials: s.customMaterials,
       currentDesignName: s.currentDesignName,
       isFraming: s.isFraming,
       openDesignModal: s.openDesignModal,
@@ -79,7 +81,7 @@ export const DesignAndFramingPanel: React.FC<DesignAndFramingPanelProps> = ({
             <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:8px_8px]" />
             <div className="w-[85%] h-[80%] rounded border border-cyan-500/40 bg-cyan-950/20 flex flex-col items-center justify-center relative">
               <span className="text-[9px] text-cyan-400/70 font-mono">
-                VẬT LIỆU: {MATERIALS_CATALOG[selectedMaterial]?.name}
+                VẬT LIỆU: {resolveMaterialItem(selectedMaterial, customMaterials).name}
               </span>
               <div
                 className={`mt-1 px-3 py-1 rounded border text-[10px] font-mono font-bold flex items-center space-x-1 ${

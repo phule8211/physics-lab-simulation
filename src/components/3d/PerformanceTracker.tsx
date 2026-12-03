@@ -11,6 +11,9 @@ export interface PerformanceMetrics {
   textures: number;
   dpr: number;
   gpuName: string;
+  workerLastDurationMs: number;
+  workerLastTaskLabel: string;
+  workerJobsCompleted: number;
 }
 
 // Global reference for fast access without unnecessary React re-renders every single frame
@@ -23,7 +26,16 @@ export const livePerformanceMetrics: PerformanceMetrics = {
   textures: 0,
   dpr: 1,
   gpuName: 'WebGL 2.0 Hardware Accelerated',
+  workerLastDurationMs: 0,
+  workerLastTaskLabel: 'Idle',
+  workerJobsCompleted: 0,
 };
+
+export function recordWorkerMetrics(taskLabel: string, durationMs: number): void {
+  livePerformanceMetrics.workerLastTaskLabel = taskLabel;
+  livePerformanceMetrics.workerLastDurationMs = Number(durationMs.toFixed(2));
+  livePerformanceMetrics.workerJobsCompleted += 1;
+}
 
 export function PerformanceTracker() {
   const { gl } = useThree();

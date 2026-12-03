@@ -9,6 +9,9 @@ export default defineConfig({
     port: 3000,
     open: true,
   },
+  worker: {
+    format: 'es',
+  },
   build: {
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
@@ -17,6 +20,15 @@ export default defineConfig({
           if (id.includes('node_modules')) {
             if (id.includes('lucide-react')) {
               return 'icons';
+            }
+            if (id.includes('@react-three') || id.includes('postprocessing') || id.includes('three-stdlib')) {
+              return 'r3f-ecosystem';
+            }
+            if (id.includes(`${'/'}three${'/'}`) || id.includes(`${'\\'}three${'\\'}`)) {
+              return 'three-core';
+            }
+            if (id.includes('react-dom') || id.includes(`${'/'}react${'/'}`) || id.includes(`${'\\'}react${'\\'}`) || id.includes('scheduler') || id.includes('zustand')) {
+              return 'react-vendor';
             }
           }
         },

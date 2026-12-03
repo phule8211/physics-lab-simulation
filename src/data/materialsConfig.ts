@@ -1,6 +1,7 @@
-import { MachineId } from '../types/lab';
+import type { MaterialCategory, MaterialThermophysicalProps, MaterialWavelengthAbsorption } from '../types/lab';
 
-export type MaterialType = 'ACRYLIC' | 'WOOD' | 'STEEL' | 'ALUMINUM' | 'SILICON' | 'GLASS';
+export type BuiltinMaterialType = 'ACRYLIC' | 'WOOD' | 'STEEL' | 'ALUMINUM' | 'SILICON' | 'GLASS';
+export type MaterialType = BuiltinMaterialType | (string & {});
 
 export interface MaterialInteraction {
   status: 'OPTIMAL' | 'COMPATIBLE' | 'BLOCKED_REFLECTIVE' | 'INEFFECTIVE';
@@ -14,7 +15,7 @@ export interface MaterialInteraction {
 export interface MaterialItem {
   id: MaterialType;
   name: string;
-  category: 'Phi kim hữu cơ' | 'Kim loại' | 'Vật liệu vô cơ / Bán dẫn';
+  category: MaterialCategory;
   color: string;
   metalness: number;
   roughness: number;
@@ -22,10 +23,88 @@ export interface MaterialItem {
   transparent: boolean;
   textureLabel: string;
   description: string;
+  physics: MaterialThermophysicalProps;
   interactions: Record<string, MaterialInteraction>;
+  isCustom?: boolean;
+  clonedFromId?: string;
+  updatedAt?: number;
 }
 
-export const MATERIALS_CATALOG: Record<MaterialType, MaterialItem> = {
+/**
+ * Computes machine-material compatibility interactions directly from wavelength absorptivity A(lambda)
+ * and material category for custom user-defined materials.
+ */
+export function buildMaterialInteractions(
+  category: MaterialCategory,
+  absorption: MaterialWavelengthAbsorption,
+  materialName = 'Vật liệu tùy chỉnh'
+): Record<string, MaterialInteraction> {
+  const classifyLaser = (
+    label: string,
+    wavelengthLabel: string,
+    abs: number,
+    isLongIR: boolean
+  ): MaterialInteraction => {
+    const pct = (abs * 100).toFixed(0);
+    if (abs <= 0.08) {
+      if (isLongIR && (category === 'Kim loại' || category === 'Vật liệu vô cơ / Bán dẫn')) {
+        return {
+          status: 'BLOCKED_REFLECTIVE',
+          statusText: `NGUY HIỂM: PHẢN XẠ / SỐC NHIỆT (${pct}%)`,
+          badgeColor: '#ef4444',
+          effectDescription: `${materialName} hấp thụ chỉ ${pct}% ở ${wavelengthLabel}. Nguy cơ phản xạ ngược làm hỏng quang học hoặc nứt vỡ đột ngột.`,
+          sparkColor: '#ef4444',
+          canCutOrEngrave: false,
+        };
+      }
+      return {
+        status: 'INEFFECTIVE',
+        statusText: `KHÔNG HIỆU QUẢ (${pct}%)`,
+        badgeColor: '#ef4444',
+        effectDescription: `${materialName} gần như trong suốt hoặc không ghép năng lượng tại ${wavelengthLabel} (A = ${pct}%).`,
+        sparkColor: '#94a3b8',
+        canCutOrEngrave: false,
+      };
+    }
+    if (abs >= 0.72 || (category === 'Kim loại' && !isLongIR && abs >= 0.35)) {
+      return {
+        status: 'OPTIMAL',
+        statusText: `TỐI ƯU · HẤP THỤ ${pct}%`,
+        badgeColor: '#10b981',
+        effectDescription: `${label} (${wavelengthLabel}) ghép năng lượng hiệu quả cao (A = ${pct}%) với ${materialName}.`,
+        sparkColor: isLongIR ? '#38bdf8' : '#fef08a',
+        canCutOrEngrave: true,
+      };
+    }
+    return {
+      status: 'COMPATIBLE',
+      statusText: `TƯƠNG THÍCH (${pct}%)`,
+      badgeColor: '#06b6d4',
+      effectDescription: `${label} (${wavelengthLabel}) tương tác ở mức trung bình (A = ${pct}%), phù hợp khắc hoặc cắt tinh chỉnh.`,
+      sparkColor: '#c084fc',
+      canCutOrEngrave: true,
+    };
+  };
+
+  return {
+    CO2_LASER: classifyLaser('Laser CO2', '10.6 µm', absorption.nm10600, true),
+    UV_LASER: classifyLaser('Laser UV', '355 nm', absorption.nm355, false),
+    FIBER_LASER: classifyLaser('Laser Fiber', '1064 nm', absorption.nm1064, false),
+    SENSOR_STATION: {
+      status: 'COMPATIBLE',
+      statusText: 'MẪU ĐO THỬ NGHIỆM',
+      badgeColor: '#06b6d4',
+      effectDescription: `Giám sát nhiệt độ bề mặt và khói phát sinh cho mẫu ${materialName}.`,
+      sparkColor: '#10b981',
+      canCutOrEngrave: false,
+    },
+  };
+}
+
+export type BuiltinMaterialsCatalog = Record<BuiltinMaterialType, MaterialItem> &
+  Record<string, MaterialItem | undefined>;
+
+export const MATERIALS_CATALOG: BuiltinMaterialsCatalog = {
   ACRYLIC: {
     id: 'ACRYLIC',
     name: 'Mica Trong Suốt (Acrylic)',
@@ -37,6 +116,17 @@ export const MATERIALS_CATALOG: Record<MaterialType, MaterialItem> = {
     transparent: true,
     textureLabel: 'Tấm Acrylic Đúc 5mm',
     description: 'Vật liệu polymer nhiệt dẻo PMMA, có độ truyền quang 92% trong dải khả kiến nhưng hấp thụ cực mạnh hồng ngoại xa 10.6 µm.',
+    physics: {
+      plateThicknessMm: 5.0,
+      densityKgM3: 1190,
+      heatCapacityCp: 1460,
+      thermalConductivityWPerMK: 0.19,
+      meltingPointC: 160,
+      vaporizationTempC: 390,
+      vaporizationEnergyJPerMm3: 6.2,
+      ablationThresholdFthJPerCm2: 2.4,
+      absorptionByWavelength: { nm355: 0.75, nm532: 0.08, nm1064: 0.03, nm10600: 0.95 },
+    },
     interactions: {
       CO2_LASER: {
         status: 'OPTIMAL',
@@ -84,6 +174,17 @@ export const MATERIALS_CATALOG: Record<MaterialType, MaterialItem> = {
     transparent: false,
     textureLabel: 'Gỗ Bạch Dương 3mm',
     description: 'Vật liệu xenlulôzơ tự nhiên, chứa liên kết hữu cơ C-H, C-C hấp thụ toàn diện dải sóng hồng ngoại xa.',
+    physics: {
+      plateThicknessMm: 3.0,
+      densityKgM3: 650,
+      heatCapacityCp: 1700,
+      thermalConductivityWPerMK: 0.25,
+      meltingPointC: 260,
+      vaporizationTempC: 450,
+      vaporizationEnergyJPerMm3: 8.5,
+      ablationThresholdFthJPerCm2: 1.8,
+      absorptionByWavelength: { nm355: 0.90, nm532: 0.45, nm1064: 0.05, nm10600: 0.92 },
+    },
     interactions: {
       CO2_LASER: {
         status: 'OPTIMAL',
@@ -131,6 +232,17 @@ export const MATERIALS_CATALOG: Record<MaterialType, MaterialItem> = {
     transparent: false,
     textureLabel: 'Tấm Inox 304 Cán Nguội',
     description: 'Hợp kim sắt - crom - niken dẫn điện và dẫn nhiệt tốt, bề mặt kim loại tự do phản xạ ánh sáng cao.',
+    physics: {
+      plateThicknessMm: 1.0,
+      densityKgM3: 7930,
+      heatCapacityCp: 500,
+      thermalConductivityWPerMK: 16.2,
+      meltingPointC: 1450,
+      vaporizationTempC: 2860,
+      vaporizationEnergyJPerMm3: 54.0,
+      ablationThresholdFthJPerCm2: 6.0,
+      absorptionByWavelength: { nm355: 0.60, nm532: 0.48, nm1064: 0.38, nm10600: 0.04 },
+    },
     interactions: {
       CO2_LASER: {
         status: 'BLOCKED_REFLECTIVE',
@@ -178,6 +290,17 @@ export const MATERIALS_CATALOG: Record<MaterialType, MaterialItem> = {
     transparent: false,
     textureLabel: 'Hợp Kim Nhôm 6061 Anodized',
     description: 'Tấm nhôm phủ lớp màng nhôm oxit Al2O3 nhuộm đen xốp, độ cứng bề mặt cao.',
+    physics: {
+      plateThicknessMm: 1.5,
+      densityKgM3: 2700,
+      heatCapacityCp: 897,
+      thermalConductivityWPerMK: 167.0,
+      meltingPointC: 660,
+      vaporizationTempC: 2470,
+      vaporizationEnergyJPerMm3: 29.0,
+      ablationThresholdFthJPerCm2: 1.1,
+      absorptionByWavelength: { nm355: 0.88, nm532: 0.85, nm1064: 0.82, nm10600: 0.30 },
+    },
     interactions: {
       CO2_LASER: {
         status: 'COMPATIBLE',
@@ -225,6 +348,17 @@ export const MATERIALS_CATALOG: Record<MaterialType, MaterialItem> = {
     transparent: false,
     textureLabel: 'Wafer Silicon 4 inch Tinh Khiết',
     description: 'Đĩa bán dẫn đơn tinh thể phẳng bóng tráng gương, vật liệu chế tạo vi xử lý và cảm biến MEMS.',
+    physics: {
+      plateThicknessMm: 0.5,
+      densityKgM3: 2330,
+      heatCapacityCp: 712,
+      thermalConductivityWPerMK: 148.0,
+      meltingPointC: 1414,
+      vaporizationTempC: 3265,
+      vaporizationEnergyJPerMm3: 38.0,
+      ablationThresholdFthJPerCm2: 1.5,
+      absorptionByWavelength: { nm355: 0.88, nm532: 0.65, nm1064: 0.45, nm10600: 0.05 },
+    },
     interactions: {
       CO2_LASER: {
         status: 'BLOCKED_REFLECTIVE',
@@ -272,6 +406,17 @@ export const MATERIALS_CATALOG: Record<MaterialType, MaterialItem> = {
     transparent: true,
     textureLabel: 'Kính Borosilicate Siêu Mỏng',
     description: 'Vật liệu vô cơ thạch anh vô định hình, trong suốt ở dải khả kiến nhưng hấp thụ chọn lọc ở tử ngoại và hồng ngoại.',
+    physics: {
+      plateThicknessMm: 1.0,
+      densityKgM3: 2230,
+      heatCapacityCp: 830,
+      thermalConductivityWPerMK: 1.14,
+      meltingPointC: 820,
+      vaporizationTempC: 2230,
+      vaporizationEnergyJPerMm3: 26.0,
+      ablationThresholdFthJPerCm2: 2.2,
+      absorptionByWavelength: { nm355: 0.75, nm532: 0.03, nm1064: 0.02, nm10600: 0.90 },
+    },
     interactions: {
       CO2_LASER: {
         status: 'COMPATIBLE',
@@ -308,4 +453,36 @@ export const MATERIALS_CATALOG: Record<MaterialType, MaterialItem> = {
     },
   },
 };
+
+export const BUILTIN_MATERIAL_IDS: readonly BuiltinMaterialType[] = [
+  'WOOD',
+  'ACRYLIC',
+  'STEEL',
+  'ALUMINUM',
+  'SILICON',
+  'GLASS',
+];
+
+/**
+ * Looks up a material item across built-in catalog and user-defined custom materials.
+ */
+export function resolveMaterialItem(
+  materialId: MaterialType,
+  customMaterials: readonly MaterialItem[] = []
+): MaterialItem {
+  const customMatch = customMaterials.find((m) => m.id === materialId);
+  if (customMatch) return customMatch;
+
+  const builtinMatch = MATERIALS_CATALOG[materialId];
+  if (builtinMatch) return builtinMatch;
+
+  return MATERIALS_CATALOG.WOOD;
+}
+
+export function getAllMaterialItems(
+  customMaterials: readonly MaterialItem[] = []
+): MaterialItem[] {
+  const builtins = BUILTIN_MATERIAL_IDS.map((id) => MATERIALS_CATALOG[id]);
+  return [...builtins, ...customMaterials];
+}
 

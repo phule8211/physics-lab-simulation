@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useLabStore } from '../../../store/useLabStore';
 import { COATING_FINISHES } from '../../../data/coatingFinishes';
+import { computeSprayCoatingThickness } from '../../../utils/chemistryEngine';
 import { MachineStatusBar } from './MachineStatusBar';
 
 interface CoatingStationPanelProps {
@@ -26,6 +28,8 @@ export const CoatingStationPanel: React.FC<CoatingStationPanelProps> = ({ onExit
 
   const {
     selectedCoatingFinish,
+    sprayParams,
+    setSprayParams,
     coatingCoverage,
     curingProgress,
     isSpraying,
@@ -42,6 +46,8 @@ export const CoatingStationPanel: React.FC<CoatingStationPanelProps> = ({ onExit
   } = useLabStore(
     useShallow((s) => ({
       selectedCoatingFinish: s.selectedCoatingFinish,
+      sprayParams: s.sprayParams,
+      setSprayParams: s.setSprayParams,
       coatingCoverage: s.coatingCoverage,
       curingProgress: s.curingProgress,
       isSpraying: s.isSpraying,
@@ -60,6 +66,15 @@ export const CoatingStationPanel: React.FC<CoatingStationPanelProps> = ({ onExit
 
   const finishConfig = COATING_FINISHES[selectedCoatingFinish] || COATING_FINISHES.CLEAR_GLOSS;
   const finishList = Object.values(COATING_FINISHES);
+  const coatingPhysics = useMemo(
+    () =>
+      computeSprayCoatingThickness({
+        finishId: selectedCoatingFinish,
+        ...sprayParams,
+        coveragePercent: coatingCoverage,
+      }),
+    [selectedCoatingFinish, sprayParams, coatingCoverage]
+  );
 
   const coverageAndCuringBadges = (
     <div className="flex items-center space-x-2 font-mono text-xs">
@@ -282,9 +297,96 @@ export const CoatingStationPanel: React.FC<CoatingStationPanelProps> = ({ onExit
             </button>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400 font-mono flex items-center justify-between">
-            <span>Điện áp súng phun: V = -45.00 kV (Coulomb Wrap-Around)</span>
-            <span>Tỷ lệ bám dính: η ≥ 85.00% (17/20)</span>
+          {/* Quantitative Spray Coating Controls (Pressure, Distance, Scan Speed, Passes) */}
+          <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px] font-mono">
+              <label className="flex flex-col gap-1">
+                <span className="text-slate-400">
+                  Áp suất khí: <b className="text-amber-300">{sprayParams.pressureBar.toFixed(1)} bar</b>
+                </span>
+                <input
+                  type="range"
+                  min={1.0}
+                  max={5.0}
+                  step={0.1}
+                  value={sprayParams.pressureBar}
+                  onChange={(e) => setSprayParams({ pressureBar: Number(e.target.value) })}
+                  className="accent-amber-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-slate-400">
+                  Khoảng cách: <b className="text-cyan-300">{sprayParams.nozzleDistanceCm} cm</b>
+                </span>
+                <input
+                  type="range"
+                  min={10}
+                  max={40}
+                  step={1}
+                  value={sprayParams.nozzleDistanceCm}
+                  onChange={(e) => setSprayParams({ nozzleDistanceCm: Number(e.target.value) })}
+                  className="accent-cyan-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-slate-400">
+                  Tốc độ quét: <b className="text-emerald-300">{sprayParams.scanSpeedMmS} mm/s</b>
+                </span>
+                <input
+                  type="range"
+                  min={30}
+                  max={300}
+                  step={10}
+                  value={sprayParams.scanSpeedMmS}
+                  onChange={(e) => setSprayParams({ scanSpeedMmS: Number(e.target.value) })}
+                  className="accent-emerald-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-slate-400">
+                  Số lớp phủ: <b className="text-purple-300">{sprayParams.passes} lớp</b>
+                </span>
+                <input
+                  type="range"
+                  min={1}
+                  max={8}
+                  step={1}
+                  value={sprayParams.passes}
+                  onChange={(e) => setSprayParams({ passes: Number(e.target.value) })}
+                  className="accent-purple-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono pt-1 border-t border-slate-800/80">
+              <div>
+                <span className="text-slate-400 block">Màng khô thực tế (DFT):</span>
+                <b className="text-cyan-300 text-xs">{coatingPhysics.dryFilmThicknessUm} µm</b>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Màng ướt (WFT):</span>
+                <b className="text-slate-200 text-xs">{coatingPhysics.wetFilmThicknessUm} µm</b>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Hiệu suất truyền (η):</span>
+                <b className="text-emerald-300 text-xs">{coatingPhysics.transferEfficiencyPercent}%</b>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Độ đồng đều:</span>
+                <b className="text-amber-300 text-xs">{coatingPhysics.uniformityScore}/100</b>
+              </div>
+            </div>
+
+            {(coatingPhysics.defectStatus === 'dry_spray' ||
+              coatingPhysics.defectStatus === 'sagging_run') && (
+              <div className="p-2 rounded-lg bg-amber-950/40 border border-amber-500/40 text-[11px] text-amber-200 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                <span>{coatingPhysics.defectMessage}</span>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
@@ -442,7 +544,7 @@ export const CoatingStationPanel: React.FC<CoatingStationPanelProps> = ({ onExit
             </div>
             <div className="flex items-center space-x-2 text-slate-400 text-[11px]">
               <span>
-                Độ dày: <b className="text-cyan-300">{finishConfig.dryFilmThickness}</b>
+                Độ dày DFT: <b className="text-cyan-300">{coatingPhysics.dryFilmThicknessUm} µm</b>
               </span>
               <span>•</span>
               <span>

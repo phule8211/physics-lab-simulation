@@ -3,7 +3,7 @@ import { useLabStore } from '../../store/useLabStore';
 import { livePerformanceMetrics } from '../3d/PerformanceTracker';
 import { Activity, Gauge, Cpu, Layers, Image, X, CheckCircle, AlertTriangle, Zap } from 'lucide-react';
 
-export function PerformanceStatsHUD() {
+export function PerformanceStatsHUD({ forceVisible = false }: { forceVisible?: boolean } = {}) {
   const isStatsVisible = useLabStore((state) => state.isStatsVisible);
   const toggleStats = useLabStore((state) => state.toggleStats);
   const graphicsQuality = useLabStore((state) => state.graphicsQuality);
@@ -23,7 +23,7 @@ export function PerformanceStatsHUD() {
     return () => clearInterval(interval);
   }, [isStatsVisible]);
 
-  if (!isStatsVisible) return null;
+  if (!isStatsVisible && !forceVisible) return null;
 
   const fpsColor =
     metrics.fps >= 55
@@ -213,6 +213,15 @@ export function PerformanceStatsHUD() {
         <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-950/40 border border-slate-800">
           <span className="text-slate-400">Độ phân giải DPI (DPR):</span>
           <span className="font-bold text-lab-cyan">{metrics.dpr}x</span>
+        </div>
+
+        <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-950/40 border border-slate-800">
+          <span className="text-slate-400">Worker Compute:</span>
+          <span className="font-bold text-emerald-400 truncate max-w-[170px]" title={metrics.workerLastTaskLabel}>
+            {metrics.workerJobsCompleted > 0
+              ? `${metrics.workerLastDurationMs.toFixed(1)} ms (${metrics.workerLastTaskLabel})`
+              : 'Idle (Main Free)'}
+          </span>
         </div>
       </div>
 

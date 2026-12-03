@@ -1,5 +1,6 @@
 import React from 'react';
 import { Html } from '@react-three/drei';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { SECOND_FLOOR_STATIONS } from '../../data/staircaseConfig';
 import { FlaskConical, AlertTriangle } from 'lucide-react';
@@ -17,7 +18,13 @@ export function ChemicalReagentRack(props: ChemicalReagentRackProps = {}) {
   const rotation = props.rotation || rackConfig?.rotation || [0, 0, 0];
   const scale = props.scale !== undefined ? props.scale : 1;
   const visible = props.visible !== undefined ? props.visible : true;
-  const { openChemicalModal, isChemicalModalOpen, chemicalBeaker } = useLabStore();
+  const { openChemicalModal, isChemicalModalOpen, chemicalBeaker } = useLabStore(
+    useShallow((s) => ({
+      openChemicalModal: s.openChemicalModal,
+      isChemicalModalOpen: s.isChemicalModalOpen,
+      chemicalBeaker: s.chemicalBeaker,
+    }))
+  );
 
   const totalLiquid = chemicalBeaker.hcl + chemicalBeaker.hno3 + chemicalBeaker.h2o2 + chemicalBeaker.water;
 

@@ -1,5 +1,7 @@
 import React, { useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
+import { FAULT_SCENARIOS, SOP_WORKFLOWS } from '../../utils/sopEngine';
 import {
   X,
   MessageSquare,
@@ -136,7 +138,31 @@ const NPC_TOPICS: TopicData[] = [
 ];
 
 export function NpcDialogModal() {
-  const { isNpcDialogOpen, closeNpcDialog, npcCurrentTopic, setNpcTopic } = useLabStore();
+  const {
+    isNpcDialogOpen,
+    closeNpcDialog,
+    npcCurrentTopic,
+    setNpcTopic,
+    sopWorkflowId,
+    sopScore,
+    activeFaults,
+    sopViolations,
+    resolveFault,
+    triggerEmergencyStop,
+  } = useLabStore(
+    useShallow((s) => ({
+      isNpcDialogOpen: s.isNpcDialogOpen,
+      closeNpcDialog: s.closeNpcDialog,
+      npcCurrentTopic: s.npcCurrentTopic,
+      setNpcTopic: s.setNpcTopic,
+      sopWorkflowId: s.sopWorkflowId,
+      sopScore: s.sopScore,
+      activeFaults: s.activeFaults,
+      sopViolations: s.sopViolations,
+      resolveFault: s.resolveFault,
+      triggerEmergencyStop: s.triggerEmergencyStop,
+    }))
+  );
 
   useEffect(() => {
     if (isNpcDialogOpen && typeof document !== 'undefined' && document.pointerLockElement) {
@@ -150,21 +176,24 @@ export function NpcDialogModal() {
       e.stopPropagation();
     }
     closeNpcDialog();
-    try {
-      const canvas = document.querySelector('canvas');
-      if (canvas && typeof canvas.requestPointerLock === 'function') {
-        const p = canvas.requestPointerLock();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => {});
+    if (useLabStore.getState().appMode === 'sandbox') {
+      try {
+        const canvas = document.querySelector('canvas');
+        if (canvas && typeof canvas.requestPointerLock === 'function') {
+          const p = canvas.requestPointerLock();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {});
+          }
         }
+      } catch {
+        // Safe fallback if browser blocks pointer lock
       }
-    } catch {
-      // Safe fallback if browser blocks pointer lock
     }
   };
 
   if (!isNpcDialogOpen) return null;
 
+  const isSopDiagnosticView = npcCurrentTopic === 'SOP_FAULT_DIAGNOSTICS';
   const currentTopicData = NPC_TOPICS.find((t) => t.id === npcCurrentTopic) || null;
 
   return (
@@ -227,7 +256,11 @@ export function NpcDialogModal() {
             <div className="flex items-center space-x-2">
               <MessageSquare className="w-5 h-5 text-lab-cyan" />
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-200">
-                {currentTopicData ? currentTopicData.title : 'TRUNG TÂM HƯỚNG DẪN & TƯ VẤN KỸ THUẬT'}
+                {isSopDiagnosticView
+                  ? 'HƯỚNG DẪN XỬ LÝ SỰ CỐ & SÁT HẠCH SOP'
+                  : currentTopicData
+                    ? currentTopicData.title
+                    : 'TRUNG TÂM HƯỚNG DẪN & TƯ VẤN KỸ THUẬT'}
               </h3>
             </div>
             <button
@@ -241,7 +274,84 @@ export function NpcDialogModal() {
 
           {/* Dialogue Speech Box */}
           <div className="flex-1 my-4 space-y-3">
-            {!currentTopicData ? (
+            {isSopDiagnosticView ? (
+              <div className="space-y-3 animate-fadeIn">
+                <div className="p-4 rounded-2xl bg-slate-800/70 border border-cyan-500/40 text-xs sm:text-sm space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-cyan-300">
+                      Quy trình đang theo dõi: {SOP_WORKFLOWS[sopWorkflowId].title}
+                    </span>
+                    <span className="font-mono font-bold px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-emerald-300">
+                      Điểm SOP: {sopScore}/100
+                    </span>
+                  </div>
+                  <p className="text-slate-300 text-xs">
+                    "Hãy luôn tuân thủ đúng trình tự 7 bước: Đóng Aptomat & nguồn → Bật Chiller & Hút khói → Đeo đúng kính OD → Kẹp phôi & lấy nét → Frame Test → Đóng nắp Interlock → Tắt nguồn & vệ sinh."
+                  </p>
+                </div>
+
+                {activeFaults.length > 0 ? (
+                  <div className="space-y-2">
+                    {activeFaults.map((fid) => {
+                      const fDef = FAULT_SCENARIOS[fid];
+                      return (
+                        <div
+                          key={fid}
+                          className="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/60 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-rose-200">{fDef.title}</span>
+                            <div className="flex items-center gap-2">
+                              {fid === 'thermal_runaway_fire' && (
+                                <button
+                                  type="button"
+                                  onClick={triggerEmergencyStop}
+                                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                                >
+                                  E-STOP
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => resolveFault(fid)}
+                                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                              >
+                                Khắc phục sự cố
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-xs text-rose-100">{fDef.npcDungAdvice}</p>
+                          <ul className="list-disc pl-5 text-xs text-slate-300 space-y-1">
+                            {fDef.remediationSteps.map((step, i) => (
+                              <li key={i}>{step}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/40 text-xs text-emerald-200">
+                    Hiện chưa ghi nhận sự cố khẩn cấp nào. Số lỗi vi phạm SOP: {sopViolations.length}.
+                  </div>
+                )}
+
+                <div className="flex justify-between items-center pt-2">
+                  <button
+                    onClick={() => setNpcTopic(null)}
+                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+                  >
+                    ← Quay lại danh sách câu hỏi
+                  </button>
+                  <button
+                    onClick={handleCloseDialog}
+                    className="px-4 py-2 rounded-xl bg-lab-cyan hover:bg-cyan-400 text-slate-950 text-xs font-bold transition-all"
+                  >
+                    Quay lại thực hành SOP [X]
+                  </button>
+                </div>
+              </div>
+            ) : !currentTopicData ? (
               // Welcome Default Speech
               <div className="space-y-4">
                 <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-slate-200 text-xs sm:text-sm leading-relaxed space-y-2">
@@ -258,6 +368,25 @@ export function NpcDialogModal() {
 
                 {/* Topic Buttons Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    onClick={() => setNpcTopic('SOP_FAULT_DIAGNOSTICS')}
+                    className="p-3 rounded-2xl border text-left transition-all duration-200 flex items-start space-x-3 group hover:scale-[1.02] text-rose-300 border-rose-500/40 bg-rose-950/30 sm:col-span-2"
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-slate-900/80 border border-rose-500/50 flex items-center justify-center flex-shrink-0">
+                      <ShieldAlert className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-bold text-white truncate">
+                        Chẩn Đoán Sự Cố & Quy Trình Sát Hạch SOP ({sopScore}/100đ)
+                      </div>
+                      <div className="text-[10px] text-rose-200/80 truncate mt-0.5">
+                        {activeFaults.length > 0
+                          ? `⚠ Đang có ${activeFaults.length} sự cố cần xử lý ngay!`
+                          : 'Hướng dẫn xử lý cháy phôi, nghẽn hút khói, chiller quá nhiệt & tràn hóa chất SDS'}
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-white flex-shrink-0 mt-1" />
+                  </button>
                   {NPC_TOPICS.map((topic) => {
                     const IconComponent = topic.icon;
                     return (

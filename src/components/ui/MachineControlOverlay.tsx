@@ -21,8 +21,16 @@ import {
  * Delegates state subscriptions to domain panels with atomic/shallow selectors to prevent slider re-render churn.
  */
 export function MachineControlOverlay() {
+  const appMode = useLabStore((s) => s.appMode);
   const [laserStep, setLaserStep] = React.useState<1 | 2 | 3 | 4>(1);
-  const [dockViewMode, setDockViewMode] = React.useState<'GUIDED' | 'PRO'>('GUIDED');
+  const [dockViewMode, setDockViewMode] = React.useState<'GUIDED' | 'PRO'>(
+    appMode === 'engineering' ? 'PRO' : 'GUIDED'
+  );
+
+  // Sync dock density cleanly when user switches between Engineering Direct and Guided/Sandbox modes
+  useEffect(() => {
+    setDockViewMode(appMode === 'engineering' ? 'PRO' : 'GUIDED');
+  }, [appMode]);
 
   const {
     currentStationId,

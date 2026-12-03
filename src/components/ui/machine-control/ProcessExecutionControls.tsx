@@ -14,7 +14,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { useLabStore, MachineId } from '../../../store/useLabStore';
-import { MATERIALS_CATALOG } from '../../../data/materialsConfig';
 import { useMaterialInteraction } from './hooks/useMachineTelemetry';
 
 interface ProcessExecutionControlsProps {
@@ -70,7 +69,7 @@ export const ProcessExecutionControls: React.FC<ProcessExecutionControlsProps> =
     }))
   );
 
-  const { selectedMaterial, processMode, interaction, isReflective, isIneffective } =
+  const { processMode, interaction, currentMatConfig, isReflective, isIneffective } =
     useMaterialInteraction(currentStationId);
 
   return (
@@ -147,7 +146,7 @@ export const ProcessExecutionControls: React.FC<ProcessExecutionControlsProps> =
             <div>
               <span className="text-xs font-bold block text-slate-200">3. Vật liệu</span>
               <span className="text-[10px] text-slate-400 font-mono truncate max-w-[130px] block">
-                {MATERIALS_CATALOG[selectedMaterial]?.name}
+                {currentMatConfig?.name}
               </span>
             </div>
           </div>

@@ -1,4 +1,13 @@
-import React, { Suspense, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
+import { InstancedPrimitives } from './utils/InstancedPrimitives';
+import {
+  InstanceTransform,
+  getSharedBoxGeometry,
+  getSharedCylinderGeometry,
+  getSharedPlaneGeometry,
+  getSharedStandardMaterial,
+  getSharedTorusGeometry,
+} from './utils/sharedThreeResources';
 
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -446,19 +455,21 @@ export function WorkshopEnvironment() {
 
       <group position={[0, 0, -8]}>
 
-        {/* Left & Right Door Frame Jambs */}
-
-        {[-1.8, 1.8].map((x) => (
-
-          <mesh key={`door-jamb-${x}`} position={[x, 1.6, 0]} castShadow>
-
-            <boxGeometry args={[0.08, 3.2, 0.25]} />
-
-            <meshStandardMaterial color="#64748b" metalness={0.85} roughness={0.25} />
-
-          </mesh>
-
-        ))}
+        {/* Left & Right Door Frame Jambs (Instanced) */}
+        <InstancedPrimitives
+          geometry={getSharedBoxGeometry(0.08, 3.2, 0.25)}
+          material={getSharedStandardMaterial('door-jamb-steel', {
+            color: '#64748b',
+            metalness: 0.85,
+            roughness: 0.25,
+          })}
+          castShadow
+          transforms={
+            [-1.8, 1.8].map((x): InstanceTransform => ({
+              position: [x, 1.6, 0],
+            }))
+          }
+        />
 
         {/* Door Top Transom Header */}
 
@@ -1400,23 +1411,22 @@ export function WorkshopEnvironment() {
 
         </mesh>
 
-        {/* 4 Swivel Caster Wheels */}
-
-        {[-0.22, 0.22].map((x) =>
-
-          [-0.28, 0.28].map((z) => (
-
-            <mesh key={`caster-cw-${x}-${z}`} position={[x, 0.04, z]} castShadow>
-
-              <cylinderGeometry args={[0.04, 0.04, 0.06, 12]} />
-
-              <meshStandardMaterial color="#0f172a" roughness={0.7} />
-
-            </mesh>
-
-          ))
-
-        )}
+        {/* 4 Swivel Caster Wheels (Instanced) */}
+        <InstancedPrimitives
+          geometry={getSharedCylinderGeometry(0.04, 0.04, 0.06, 12)}
+          material={getSharedStandardMaterial('chiller-caster-wheel', {
+            color: '#0f172a',
+            roughness: 0.7,
+          })}
+          castShadow
+          transforms={[-0.22, 0.22].flatMap((x) =>
+            [-0.28, 0.28].map(
+              (z): InstanceTransform => ({
+                position: [x, 0.04, z],
+              })
+            )
+          )}
+        />
 
         {/* Digital Temperature Controller Panel */}
 
@@ -1564,19 +1574,19 @@ export function WorkshopEnvironment() {
 
         </mesh>
 
-        {/* Spiral ribs rings along the flexible duct */}
-
-        {[0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2].map((y, idx) => (
-
-          <mesh key={`duct-rib-${idx}`} position={[0, y, 0.9]}>
-
-            <torusGeometry args={[0.108, 0.012, 8, 24]} />
-
-            <meshStandardMaterial color="#cbd5e1" metalness={0.9} />
-
-          </mesh>
-
-        ))}
+        {/* Spiral ribs rings along the flexible duct (Instanced 8 -> 1 draw call) */}
+        <InstancedPrimitives
+          geometry={getSharedTorusGeometry(0.108, 0.012, 8, 24)}
+          material={getSharedStandardMaterial('duct-spiral-rib', {
+            color: '#cbd5e1',
+            metalness: 0.9,
+          })}
+          transforms={[0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2].map(
+            (y): InstanceTransform => ({
+              position: [0, y, 0.9],
+            })
+          )}
+        />
 
       </group>
 
@@ -1688,25 +1698,16 @@ export function WorkshopEnvironment() {
 
         </mesh>
 
-        {/* 3 Tank Stand Legs */}
-
-        {[0, (2 * Math.PI) / 3, (4 * Math.PI) / 3].map((angle, idx) => (
-
-          <mesh
-
-            key={`leg-${idx}`}
-
-            position={[Math.sin(angle) * 0.18, 0.1, Math.cos(angle) * 0.18]}
-
-          >
-
-            <cylinderGeometry args={[0.02, 0.02, 0.2, 12]} />
-
-            <meshStandardMaterial color="#1e293b" />
-
-          </mesh>
-
-        ))}
+        {/* 3 Tank Stand Legs (Instanced 3 -> 1 draw call) */}
+        <InstancedPrimitives
+          geometry={getSharedCylinderGeometry(0.02, 0.02, 0.2, 12)}
+          material={getSharedStandardMaterial('gas-tank-leg', { color: '#1e293b' })}
+          transforms={[0, (2 * Math.PI) / 3, (4 * Math.PI) / 3].map(
+            (angle): InstanceTransform => ({
+              position: [Math.sin(angle) * 0.18, 0.1, Math.cos(angle) * 0.18],
+            })
+          )}
+        />
 
         {/* Bourdon Tube Pressure Gauge */}
 
@@ -1753,78 +1754,40 @@ export function WorkshopEnvironment() {
  */
 
 function SafetyZoneBorder({
-
   position,
-
   width,
-
   depth,
-
 }: {
-
   position: [number, number, number];
-
   width: number;
-
   depth: number;
-
 }) {
-
   const thickness = 0.08;
-
   const halfW = width / 2;
-
   const halfD = depth / 2;
 
-
-
-  return (
-
-    <group position={position}>
-
-      {/* North line */}
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -halfD]}>
-
-        <planeGeometry args={[width, thickness]} />
-
-        <meshStandardMaterial color="#f59e0b" roughness={0.3} metalness={0.1} />
-
-      </mesh>
-
-      {/* South line */}
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, halfD]}>
-
-        <planeGeometry args={[width, thickness]} />
-
-        <meshStandardMaterial color="#f59e0b" roughness={0.3} metalness={0.1} />
-
-      </mesh>
-
-      {/* West line */}
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-halfW, 0, 0]}>
-
-        <planeGeometry args={[thickness, depth]} />
-
-        <meshStandardMaterial color="#f59e0b" roughness={0.3} metalness={0.1} />
-
-      </mesh>
-
-      {/* East line */}
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[halfW, 0, 0]}>
-
-        <planeGeometry args={[thickness, depth]} />
-
-        <meshStandardMaterial color="#f59e0b" roughness={0.3} metalness={0.1} />
-
-      </mesh>
-
-    </group>
-
+  const transforms = useMemo<InstanceTransform[]>(
+    () => [
+      { position: [0, 0, -halfD], rotation: [-Math.PI / 2, 0, 0], scale: [width, thickness, 1] },
+      { position: [0, 0, halfD], rotation: [-Math.PI / 2, 0, 0], scale: [width, thickness, 1] },
+      { position: [-halfW, 0, 0], rotation: [-Math.PI / 2, 0, 0], scale: [thickness, depth, 1] },
+      { position: [halfW, 0, 0], rotation: [-Math.PI / 2, 0, 0], scale: [thickness, depth, 1] },
+    ],
+    [width, depth, thickness, halfW, halfD]
   );
 
+  return (
+    <group position={position}>
+      <InstancedPrimitives
+        geometry={getSharedPlaneGeometry(1, 1)}
+        material={getSharedStandardMaterial('safety-zone-yellow', {
+          color: '#f59e0b',
+          roughness: 0.3,
+          metalness: 0.1,
+        })}
+        transforms={transforms}
+      />
+    </group>
+  );
 }
 

@@ -1,26 +1,110 @@
 import React, { useMemo, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
+import {
+  REAGENT_DATABASE,
+  type ReagentId,
+  computeEtchKinetics,
+  evaluateChemicalSafety,
+} from '../../utils/chemistryEngine';
 import {
   X,
   FlaskConical,
   RotateCcw,
-  AlertTriangle,
-  Plus,
-  Droplet,
-  Sparkles,
   ShieldAlert,
+  Droplets,
   Flame,
-  CheckCircle2,
+  Wind,
+  Activity,
 } from 'lucide-react';
+
+const DISPENSABLE_REAGENTS: { id: ReagentId; amounts: number[]; badgeClass: string; btnClass: string }[] = [
+  {
+    id: 'HCl',
+    amounts: [10, 25, 50, 100],
+    badgeClass: 'bg-cyan-950/30 border-cyan-500/30 text-cyan-400',
+    btnClass: 'hover:bg-cyan-900/60 text-cyan-200 border-cyan-500/40',
+  },
+  {
+    id: 'HNO3',
+    amounts: [10, 25, 50, 100],
+    badgeClass: 'bg-amber-950/30 border-amber-500/30 text-amber-400',
+    btnClass: 'hover:bg-amber-900/60 text-amber-200 border-amber-500/40',
+  },
+  {
+    id: 'H2O2',
+    amounts: [10, 25, 50, 100],
+    badgeClass: 'bg-blue-950/30 border-blue-500/30 text-blue-400',
+    btnClass: 'hover:bg-blue-900/60 text-blue-200 border-blue-500/40',
+  },
+  {
+    id: 'HF_BOE',
+    amounts: [10, 25, 50, 100],
+    badgeClass: 'bg-purple-950/30 border-purple-500/30 text-purple-400',
+    btnClass: 'hover:bg-purple-900/60 text-purple-200 border-purple-500/40',
+  },
+  {
+    id: 'ACETONE',
+    amounts: [10, 25, 50, 100],
+    badgeClass: 'bg-pink-950/30 border-pink-500/30 text-pink-400',
+    btnClass: 'hover:bg-pink-900/60 text-pink-200 border-pink-500/40',
+  },
+  {
+    id: 'IPA',
+    amounts: [25, 50, 100, 150],
+    badgeClass: 'bg-teal-950/30 border-teal-500/30 text-teal-400',
+    btnClass: 'hover:bg-teal-900/60 text-teal-200 border-teal-500/40',
+  },
+  {
+    id: 'PHOTORESIST',
+    amounts: [5, 10, 25, 50],
+    badgeClass: 'bg-orange-950/30 border-orange-500/30 text-orange-400',
+    btnClass: 'hover:bg-orange-900/60 text-orange-200 border-orange-500/40',
+  },
+  {
+    id: 'WATER',
+    amounts: [50, 100, 150, 200],
+    badgeClass: 'bg-sky-950/30 border-sky-500/30 text-sky-300',
+    btnClass: 'hover:bg-sky-900/60 text-sky-200 border-sky-500/40',
+  },
+];
 
 export function ChemicalDispenserModal() {
   const {
     isChemicalModalOpen,
-    closeChemicalModal,
     chemicalBeaker,
+    chemicalSafetyPpe,
     addChemicalToTestBeaker,
     resetChemicalBeaker,
-  } = useLabStore();
+    toggleChemicalPpe,
+    selectedMaterial,
+    customMaterials,
+    etchBathTempC,
+    etchTargetDurationSec,
+    setEtchBathTempC,
+    setEtchTargetDurationSec,
+    openSinkModal,
+    openWorkbenchModal,
+    closeChemicalModal,
+  } = useLabStore(
+    useShallow((s) => ({
+      isChemicalModalOpen: s.isChemicalModalOpen,
+      chemicalBeaker: s.chemicalBeaker,
+      chemicalSafetyPpe: s.chemicalSafetyPpe,
+      addChemicalToTestBeaker: s.addChemicalToTestBeaker,
+      resetChemicalBeaker: s.resetChemicalBeaker,
+      toggleChemicalPpe: s.toggleChemicalPpe,
+      selectedMaterial: s.selectedMaterial,
+      customMaterials: s.customMaterials,
+      etchBathTempC: s.etchBathTempC,
+      etchTargetDurationSec: s.etchTargetDurationSec,
+      setEtchBathTempC: s.setEtchBathTempC,
+      setEtchTargetDurationSec: s.setEtchTargetDurationSec,
+      openSinkModal: s.openSinkModal,
+      openWorkbenchModal: s.openWorkbenchModal,
+      closeChemicalModal: s.closeChemicalModal,
+    }))
+  );
 
   // Automatically release mouse pointer when modal opens
   useEffect(() => {
@@ -29,353 +113,352 @@ export function ChemicalDispenserModal() {
     }
   }, [isChemicalModalOpen]);
 
-  const total = chemicalBeaker.hcl + chemicalBeaker.hno3 + chemicalBeaker.h2o2 + chemicalBeaker.water;
-  const capacity = chemicalBeaker.capacity;
-  const fillPercentage = Math.min(100, (total / capacity) * 100);
+  const safety = useMemo(
+    () =>
+      evaluateChemicalSafety(
+        chemicalBeaker,
+        chemicalSafetyPpe,
+        chemicalBeaker.pourHistory
+      ),
+    [chemicalBeaker, chemicalSafetyPpe]
+  );
 
-  // Chemical mixture classification & recipe detection
-  const mixtureAnalysis = useMemo(() => {
-    if (total === 0) {
-      return {
-        name: 'Cốc Thí Nghiệm Trống',
-        color: 'text-slate-400',
-        badge: 'Chưa có dung dịch',
-        badgeColor: 'bg-slate-800 text-slate-300 border-slate-700',
-        description: 'Hãy chọn các nút bên phải để đong từng lượng axit hoặc oxy già vào cốc to.',
-      };
-    }
-
-    const { hcl, hno3, h2o2, water } = chemicalBeaker;
-
-    // Check for Aqua Regia (Nước Cường Toan: HCl:HNO3 approx 3:1)
-    if (hcl > 0 && hno3 > 0 && Math.abs(hcl / hno3 - 3) < 1.2 && h2o2 === 0) {
-      return {
-        name: 'NƯỚC CƯỜNG TOAN (Aqua Regia - 3 HCl : 1 HNO3)',
-        color: 'text-amber-300 font-bold',
-        badge: 'Khắc Ăn Mòn Cực Mạnh',
-        badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse',
-        description: 'Dung dịch bốc khói màu cam có khả năng hòa tan vàng, bạch kim và ăn mòn sâu các lớp màng kim loại bán dẫn!',
-      };
-    }
-
-    // Check for Piranha-type strong oxidizer
-    if (h2o2 > 0 && (hcl > 0 || hno3 > 0)) {
-      return {
-        name: 'HỖN HỢP OXY HÓA MẠNH (Acid + Peroxide Clean)',
-        color: 'text-rose-400 font-bold',
-        badge: 'Oxy Hóa Mạnh',
-        badgeColor: 'bg-rose-500/20 text-rose-300 border-rose-500/40 animate-pulse',
-        description: 'Tạo phản ứng giải phóng oxy nguyên tử sủi bọt, chuyên dùng để tẩy sạch mọi tạp chất hữu cơ bám trên wafer Silicon.',
-      };
-    }
-
-    // Pure chemical or simple dilute
-    if (hcl > 0 && hno3 === 0 && h2o2 === 0) {
-      return {
-        name: `Dung dịch Axit Clohidric (HCl ${water > 0 ? 'Pha Loãng' : '37%'})`,
-        color: 'text-cyan-400',
-        badge: 'Axit Ăn Mòn',
-        badgeColor: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
-        description: 'Axit vô cơ mạnh dùng để tẩy màng oxit kim loại và làm sạch bề mặt chi tiết phôi.',
-      };
-    }
-
-    if (hno3 > 0 && hcl === 0 && h2o2 === 0) {
-      return {
-        name: `Dung dịch Axit Nitric (HNO3 ${water > 0 ? 'Pha Loãng' : '68%'})`,
-        color: 'text-yellow-400',
-        badge: 'Axit Bốc Khói',
-        badgeColor: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
-        description: 'Axit có tính oxy hóa cao, dùng để thụ động hóa bề mặt inox và ăn mòn đồng kim loại.',
-      };
-    }
-
-    if (h2o2 > 0 && hcl === 0 && hno3 === 0) {
-      return {
-        name: 'Dung dịch Oxy Già (H2O2 30%)',
-        color: 'text-blue-400',
-        badge: 'Chất Khử Trùng / Oxy Hóa',
-        badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
-        description: 'Chất oxy hóa thân thiện với môi trường, phân hủy thành nước và oxy phân tử.',
-      };
-    }
-
-    return {
-      name: 'Hỗn hợp Dung dịch Đa thành phần',
-      color: 'text-emerald-400',
-      badge: 'Dung dịch Thí Nghiệm',
-      badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-      description: 'Hỗn hợp đang được hòa trộn trong cốc thí nghiệm chịu nhiệt.',
-    };
-  }, [chemicalBeaker, total]);
+  const kinetics = useMemo(
+    () =>
+      computeEtchKinetics({
+        materialId: selectedMaterial,
+        solutionId: safety.effectiveSolutionId,
+        concentrationPercent: Math.max(0, safety.effectiveAcidConcentrationPercent),
+        bathTempC: etchBathTempC,
+        immersionSeconds: etchTargetDurationSec,
+        customMaterials,
+      }),
+    [selectedMaterial, safety, etchBathTempC, etchTargetDurationSec, customMaterials]
+  );
 
   if (!isChemicalModalOpen) return null;
 
+  const total = safety.totalVolumeMl;
+  const capacity = chemicalBeaker.capacity;
+  const fillPercentage = Math.min(100, (total / capacity) * 100);
+
+  const volumeByReagent: { id: ReagentId; ml: number; label: string }[] = [
+    { id: 'HCl', ml: chemicalBeaker.hcl, label: 'HCl' },
+    { id: 'HNO3', ml: chemicalBeaker.hno3, label: 'HNO₃' },
+    { id: 'H2O2', ml: chemicalBeaker.h2o2, label: 'H₂O₂' },
+    { id: 'HF_BOE', ml: chemicalBeaker.hfBoe ?? 0, label: 'HF/BOE' },
+    { id: 'ACETONE', ml: chemicalBeaker.acetone ?? 0, label: 'Acetone' },
+    { id: 'IPA', ml: chemicalBeaker.ipa ?? 0, label: 'IPA' },
+    { id: 'PHOTORESIST', ml: chemicalBeaker.photoresist ?? 0, label: 'PR' },
+    { id: 'WATER', ml: chemicalBeaker.water, label: 'DI H₂O' },
+  ];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/80 backdrop-blur-md animate-fadeIn select-none">
-      <div className="relative w-full max-w-4xl bg-slate-900/95 border border-slate-700/80 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div
+      data-testid="chemical-dispenser-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/80 backdrop-blur-md animate-fadeIn select-none"
+    >
+      <div className="relative w-full max-w-5xl bg-slate-900/95 border border-slate-700/80 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="flex items-center justify-between p-3.5 sm:p-5 border-b border-slate-800 bg-slate-950/50 flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4 border-b border-slate-800 bg-slate-950/60 flex-shrink-0">
           <div className="flex items-center space-x-2.5 sm:space-x-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 flex-shrink-0">
-              <FlaskConical className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse" />
+            <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 flex-shrink-0">
+              <FlaskConical className="w-5 h-5 animate-pulse" />
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-bold text-white tracking-wide">
-                GIÁ ĐỠ HÓA CHẤT & ĐONG DUNG DỊCH ĂN MÒN
+                PHÒNG PHA HÓA CHẤT, ĐỘNG HỌC ĂN MÒN & MA TRẬN AN TOÀN SDS
               </h2>
-              <p className="text-[11px] sm:text-xs text-slate-400">
-                Cho phép lấy HCl, HNO3, H2O2 và nước khử ion vào cốc thí nghiệm to (500mL)
+              <p className="text-[11px] text-slate-400">
+                Pha dung dịch chuẩn bán dẫn (HCl, HNO₃, H₂O₂, HF/BOE, Acetone, IPA, PR) với kiểm soát tương kỵ GHS
               </p>
             </div>
           </div>
+
           <button
-            onClick={() => {
-              useLabStore.getState().closeActiveLabUI();
-            }}
-            className="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            onClick={() => useLabStore.getState().closeActiveLabUI()}
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
             title="Đóng (X / ESC)"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Main Grid: Left is Beaker Visualizer, Right is Dispensing Controls */}
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 p-3.5 sm:p-6 overflow-y-auto">
-          {/* LEFT: 2D/3D Beaker Graphic & Liquid Composition */}
-          <div className="flex flex-col items-center justify-between p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-slate-950/80 border border-slate-800">
-            {/* Mixture Status Card */}
-            <div className="w-full text-center space-y-1">
-              <div className="flex items-center justify-center space-x-2">
-                <span className={`text-[10px] sm:text-[11px] font-mono px-2 py-0.5 rounded-full border ${mixtureAnalysis.badgeColor}`}>
-                  {mixtureAnalysis.badge}
-                </span>
-              </div>
-              <h3 className={`text-xs sm:text-sm md:text-base ${mixtureAnalysis.color}`}>
-                {mixtureAnalysis.name}
-              </h3>
-              <p className="text-[11px] sm:text-xs text-slate-400 max-w-sm mx-auto">
-                {mixtureAnalysis.description}
-              </p>
-            </div>
-
-            {/* Beaker Visual Flask with Fluid Level */}
-            <div className="relative w-36 h-48 sm:w-44 sm:h-56 my-3 sm:my-5 rounded-b-3xl border-4 border-t-0 border-cyan-400/40 bg-slate-900/60 overflow-hidden flex flex-col justify-end p-1 shadow-2xl shadow-cyan-900/20 flex-shrink-0">
-              {/* Beaker Graduation Ticks */}
-              <div className="absolute inset-y-3 sm:inset-y-4 right-1.5 sm:right-2 flex flex-col justify-between text-[9px] sm:text-[10px] font-mono text-slate-500 pointer-events-none select-none">
-                <span>- 500mL</span>
-                <span>- 400mL</span>
-                <span>- 300mL</span>
-                <span>- 200mL</span>
-                <span>- 100mL</span>
-              </div>
-
-              {/* Fluid Layers */}
-              {total > 0 && (
-                <div
-                  className="w-full transition-all duration-500 ease-out rounded-b-2xl relative overflow-hidden"
-                  style={{
-                    height: `${fillPercentage}%`,
-                    background:
-                      chemicalBeaker.hno3 > 0
-                        ? 'linear-gradient(to top, rgba(234, 179, 8, 0.8), rgba(251, 191, 36, 0.6))'
-                        : chemicalBeaker.hcl > 0
-                        ? 'linear-gradient(to top, rgba(6, 182, 212, 0.8), rgba(56, 189, 248, 0.6))'
-                        : 'linear-gradient(to top, rgba(59, 130, 246, 0.8), rgba(96, 165, 250, 0.6))',
-                  }}
-                >
-                  {/* Subtle surface bubbles if H2O2 is present */}
-                  {chemicalBeaker.h2o2 > 0 && (
-                    <div className="absolute inset-0 flex justify-around items-end pb-1 opacity-70 animate-pulse">
-                      <div className="w-1.5 h-1.5 rounded-full bg-white/60" />
-                      <div className="w-2 h-2 rounded-full bg-white/70" />
-                      <div className="w-1.5 h-1.5 rounded-full bg-white/60" />
-                    </div>
-                  )}
-                  {/* Liquid meniscus surface line */}
-                  <div className="absolute top-0 inset-x-0 h-1 bg-white/50" />
-                </div>
-              )}
-
-              {/* Empty indicator */}
-              {total === 0 && (
-                <div className="absolute inset-0 flex items-center justify-center text-xs font-mono text-slate-600">
-                  CỐC TRỐNG
-                </div>
-              )}
-            </div>
-
-            {/* Volume Breakdown Bar */}
-            <div className="w-full space-y-2">
-              <div className="flex justify-between items-center text-xs font-mono">
-                <span className="text-slate-400">Tổng thể tích:</span>
-                <span className="font-bold text-white">
-                  {total} / {capacity} mL ({Math.round(fillPercentage)}%)
-                </span>
-              </div>
-
-              <div className="h-2.5 sm:h-3 w-full bg-slate-900 rounded-full overflow-hidden flex border border-slate-800">
-                {chemicalBeaker.hcl > 0 && (
-                  <div
-                    style={{ width: `${(chemicalBeaker.hcl / capacity) * 100}%` }}
-                    className="bg-cyan-500 h-full"
-                    title={`HCl: ${chemicalBeaker.hcl}mL`}
-                  />
-                )}
-                {chemicalBeaker.hno3 > 0 && (
-                  <div
-                    style={{ width: `${(chemicalBeaker.hno3 / capacity) * 100}%` }}
-                    className="bg-amber-500 h-full"
-                    title={`HNO3: ${chemicalBeaker.hno3}mL`}
-                  />
-                )}
-                {chemicalBeaker.h2o2 > 0 && (
-                  <div
-                    style={{ width: `${(chemicalBeaker.h2o2 / capacity) * 100}%` }}
-                    className="bg-blue-400 h-full"
-                    title={`H2O2: ${chemicalBeaker.h2o2}mL`}
-                  />
-                )}
-                {chemicalBeaker.water > 0 && (
-                  <div
-                    style={{ width: `${(chemicalBeaker.water / capacity) * 100}%` }}
-                    className="bg-sky-300 h-full"
-                    title={`Nước DI: ${chemicalBeaker.water}mL`}
-                  />
-                )}
-              </div>
-
-              {/* Legend Badges: 2 cols on mobile, 4 cols on desktop */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 text-[10px] sm:text-[11px] font-mono text-center">
-                <div className="p-1 rounded bg-slate-900 border border-cyan-500/30 text-cyan-300">
-                  HCl: {chemicalBeaker.hcl}ml
-                </div>
-                <div className="p-1 rounded bg-slate-900 border border-amber-500/30 text-amber-300">
-                  HNO3: {chemicalBeaker.hno3}ml
-                </div>
-                <div className="p-1 rounded bg-slate-900 border border-blue-500/30 text-blue-300">
-                  H2O2: {chemicalBeaker.h2o2}ml
-                </div>
-                <div className="p-1 rounded bg-slate-900 border border-sky-500/30 text-sky-300">
-                  DI H2O: {chemicalBeaker.water}ml
-                </div>
-              </div>
-            </div>
+        {/* PPE & Ventilation Compliance Bar */}
+        <div className="px-4 py-2 bg-slate-950/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-slate-400 mr-1">Bảo hộ & Tủ hút:</span>
+            {(
+              [
+                ['glovesChemical', 'Găng tay hóa chất'],
+                ['gogglesSplash', 'Kính chống bắn'],
+                ['fumeHoodActive', 'Tủ hút khí độc (Fume Hood)'],
+                ['calciumGluconateReady', 'Gel Ca-Gluconate (HF)'],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => toggleChemicalPpe(k)}
+                className={`px-2 py-1 rounded-lg border text-[11px] transition-all flex items-center gap-1 ${
+                  chemicalSafetyPpe[k]
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                    : 'bg-rose-500/20 border-rose-500 text-rose-300 font-bold animate-pulse'
+                }`}
+              >
+                {k === 'fumeHoodActive' && <Wind className="w-3 h-3" />}
+                <span>{chemicalSafetyPpe[k] ? '✓' : '✕'} {label}</span>
+              </button>
+            ))}
           </div>
 
-          {/* RIGHT: Chemical Dispensing Actions */}
-          <div className="flex flex-col justify-between space-y-3.5 sm:space-y-4">
-            <div className="space-y-3 sm:space-y-3.5">
-              <h4 className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-300">
-                CHỌN DUNG DỊCH ĐỂ RÓT VÀO CỐC TO
-              </h4>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+              safety.overallRisk === 'CRITICAL'
+                ? 'bg-rose-500/20 border-rose-500 text-rose-300 animate-pulse'
+                : safety.overallRisk === 'DANGER'
+                ? 'bg-amber-500/20 border-amber-500 text-amber-300'
+                : safety.overallRisk === 'WARNING'
+                ? 'bg-yellow-500/20 border-yellow-500 text-yellow-300'
+                : 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+            }`}
+          >
+            SDS STATUS: {safety.overallRisk}
+          </span>
+        </div>
 
-              {/* 1. Axit Clohidric (HCl 37%) */}
-              <div className="p-2.5 sm:p-3.5 rounded-2xl bg-cyan-950/30 border border-cyan-500/30 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-cyan-400" />
-                    <span className="text-xs font-bold text-white">
-                      Axit Clohidric (HCl 37%)
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-cyan-400 font-mono">Ăn mòn oxit</span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                  {[10, 25, 50, 100].map((amt) => (
-                    <button
-                      key={`hcl_${amt}`}
-                      onClick={() => addChemicalToTestBeaker('HCl', amt)}
-                      disabled={total >= capacity}
-                      className="py-1.5 rounded-xl bg-slate-900 hover:bg-cyan-900/60 text-cyan-200 border border-cyan-500/40 text-[11px] sm:text-xs font-mono font-bold transition-all disabled:opacity-40"
-                    >
-                      +{amt}mL
-                    </button>
-                  ))}
-                </div>
+        {/* Main Grid */}
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 overflow-y-auto">
+          {/* LEFT: Beaker Visualizer + SDS Matrix + Etch Kinetics */}
+          <div className="lg:col-span-6 flex flex-col gap-3">
+            <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 flex flex-col items-center gap-3">
+              <div className="w-full text-center space-y-1">
+                <h3 className="text-sm font-bold text-white">{safety.detectedMixtureName}</h3>
+                <p className="text-[11px] font-mono text-slate-400">
+                  Thể tích: {total} / {capacity} mL • Nồng độ hoạt chất ≈ {safety.effectiveAcidConcentrationPercent}%
+                </p>
               </div>
 
-              {/* 2. Axit Nitric (HNO3 68%) */}
-              <div className="p-2.5 sm:p-3.5 rounded-2xl bg-amber-950/30 border border-amber-500/30 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-amber-400" />
-                    <span className="text-xs font-bold text-white">
-                      Axit Nitric (HNO3 68%)
-                    </span>
+              {/* Beaker Visual Flask */}
+              <div className="relative w-32 h-40 rounded-b-3xl border-4 border-t-0 border-cyan-400/40 bg-slate-900/60 overflow-hidden flex flex-col justify-end p-1 shadow-xl">
+                <div className="absolute inset-y-2 right-1.5 flex flex-col justify-between text-[9px] font-mono text-slate-500 pointer-events-none">
+                  <span>500</span>
+                  <span>250</span>
+                  <span>100</span>
+                </div>
+                {total > 0 && (
+                  <div
+                    className="w-full transition-all duration-300 rounded-b-2xl relative overflow-hidden"
+                    style={{
+                      height: `${fillPercentage}%`,
+                      background:
+                        chemicalBeaker.hno3 > 0
+                          ? 'linear-gradient(to top, rgba(234,179,8,0.85), rgba(251,191,36,0.6))'
+                          : (chemicalBeaker.hfBoe ?? 0) > 0
+                          ? 'linear-gradient(to top, rgba(168,85,247,0.85), rgba(192,132,252,0.6))'
+                          : (chemicalBeaker.acetone ?? 0) > 0
+                          ? 'linear-gradient(to top, rgba(236,72,153,0.8), rgba(244,114,182,0.55))'
+                          : chemicalBeaker.hcl > 0
+                          ? 'linear-gradient(to top, rgba(6,182,212,0.8), rgba(56,189,248,0.6))'
+                          : 'linear-gradient(to top, rgba(59,130,246,0.8), rgba(96,165,250,0.6))',
+                    }}
+                  />
+                )}
+                {total === 0 && (
+                  <div className="absolute inset-0 flex items-center justify-center text-xs font-mono text-slate-600">
+                    CỐC TRỐNG
                   </div>
-                  <span className="text-[10px] text-amber-400 font-mono">Oxy hóa cực mạnh</span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                  {[10, 25, 50, 100].map((amt) => (
-                    <button
-                      key={`hno3_${amt}`}
-                      onClick={() => addChemicalToTestBeaker('HNO3', amt)}
-                      disabled={total >= capacity}
-                      className="py-1.5 rounded-xl bg-slate-900 hover:bg-amber-900/60 text-amber-200 border border-amber-500/40 text-[11px] sm:text-xs font-mono font-bold transition-all disabled:opacity-40"
-                    >
-                      +{amt}mL
-                    </button>
-                  ))}
-                </div>
+                )}
               </div>
 
-              {/* 3. Oxy Già (H2O2 30%) */}
-              <div className="p-2.5 sm:p-3.5 rounded-2xl bg-blue-950/30 border border-blue-500/30 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-blue-400" />
-                    <span className="text-xs font-bold text-white">
-                      Oxy Già (Hydrogen Peroxide H2O2 30%)
-                    </span>
+              {/* Breakdown Chips */}
+              <div className="grid grid-cols-4 gap-1.5 w-full text-[10px] font-mono">
+                {volumeByReagent.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-1 rounded border text-center ${
+                      item.ml > 0
+                        ? 'bg-slate-900 border-cyan-500/40 text-white font-bold'
+                        : 'bg-slate-950 border-slate-800/80 text-slate-500'
+                    }`}
+                  >
+                    {item.label}: {item.ml}ml
                   </div>
-                  <span className="text-[10px] text-blue-400 font-mono">Tẩy rửa Wafer</span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                  {[10, 25, 50, 100].map((amt) => (
-                    <button
-                      key={`h2o2_${amt}`}
-                      onClick={() => addChemicalToTestBeaker('H2O2', amt)}
-                      disabled={total >= capacity}
-                      className="py-1.5 rounded-xl bg-slate-900 hover:bg-blue-900/60 text-blue-200 border border-blue-500/40 text-[11px] sm:text-xs font-mono font-bold transition-all disabled:opacity-40"
-                    >
-                      +{amt}mL
-                    </button>
-                  ))}
-                </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Bath Temp & Time Kinetics Preview */}
+            <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5 text-xs font-mono">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-cyan-300 flex items-center gap-1.5">
+                  <Activity className="w-4 h-4" />
+                  Động học ăn mòn trên {selectedMaterial}:
+                </span>
+                <button
+                  onClick={() => {
+                    closeChemicalModal();
+                    openWorkbenchModal('table_05');
+                  }}
+                  className="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 text-[10px] font-bold"
+                >
+                  Biểu đồ & Timer →
+                </button>
               </div>
 
-              {/* 4. Nước Cất Khử Ion (DI Water) */}
-              <div className="p-2.5 sm:p-3.5 rounded-2xl bg-sky-950/30 border border-sky-500/30 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-sky-300" />
-                    <span className="text-xs font-bold text-white">
-                      Nước Khử Ion Siêu Tinh Khiết (DI Water)
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-sky-300 font-mono">Pha loãng & Tráng</span>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                    <Flame className="w-3 h-3 text-amber-400" /> Nhiệt độ bể: {etchBathTempC}°C
+                  </span>
+                  <input
+                    type="range"
+                    min={15}
+                    max={85}
+                    step={1}
+                    value={etchBathTempC}
+                    onChange={(e) => setEtchBathTempC(Number(e.target.value))}
+                    className="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-400"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] text-slate-400">
+                    Thời gian ngâm: {etchTargetDurationSec}s
+                  </span>
+                  <input
+                    type="range"
+                    min={30}
+                    max={600}
+                    step={15}
+                    value={etchTargetDurationSec}
+                    onChange={(e) => setEtchTargetDurationSec(Number(e.target.value))}
+                    className="w-full h-1.5 bg-slate-800 rounded-lg accent-emerald-400"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                <div className="p-1.5 rounded bg-slate-900 border border-slate-800">
+                  <span className="text-slate-400 block text-[10px]">Etch Rate:</span>
+                  <b className="text-cyan-300">{kinetics.etchRateUmPerMin.toFixed(2)} µm/m</b>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                  {[50, 100, 200].map((amt) => (
-                    <button
-                      key={`water_${amt}`}
-                      onClick={() => addChemicalToTestBeaker('WATER', amt)}
-                      disabled={total >= capacity}
-                      className="py-1.5 rounded-xl bg-slate-900 hover:bg-sky-900/60 text-sky-200 border border-sky-500/40 text-[11px] sm:text-xs font-mono font-bold transition-all disabled:opacity-40"
-                    >
-                      +{amt}mL
-                    </button>
-                  ))}
+                <div className="p-1.5 rounded bg-slate-900 border border-slate-800">
+                  <span className="text-slate-400 block text-[10px]">Độ sâu đứng:</span>
+                  <b className="text-emerald-300">{kinetics.verticalDepthUm.toFixed(1)} µm</b>
+                </div>
+                <div className="p-1.5 rounded bg-slate-900 border border-slate-800">
+                  <span className="text-slate-400 block text-[10px]">Undercut:</span>
+                  <b className="text-amber-300">{kinetics.lateralUndercutUm.toFixed(1)} µm</b>
                 </div>
               </div>
             </div>
 
-            {/* Action Bar */}
-            <div className="pt-2 flex flex-col sm:flex-row items-center gap-2 sm:gap-3 flex-shrink-0">
+            {/* Active SDS Alerts Box */}
+            {safety.alerts.length > 0 && (
+              <div data-testid="sds-alerts-container" className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {safety.alerts.map((alert) => (
+                  <div
+                    key={alert.id}
+                    className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                      alert.severity === 'CRITICAL'
+                        ? 'bg-rose-950/70 border-rose-500 text-rose-100'
+                        : alert.severity === 'DANGER'
+                        ? 'bg-amber-950/50 border-amber-500/70 text-amber-100'
+                        : 'bg-yellow-950/40 border-yellow-500/50 text-yellow-100'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 flex-shrink-0 text-rose-400" />
+                        <span>{alert.title}</span>
+                      </span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 border border-white/20 flex-shrink-0">
+                        {alert.ghsCodes.join(', ')}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[10px] text-amber-200 bg-black/30 px-2 py-1 rounded">
+                      {alert.reactionEquation}
+                    </div>
+                    <p className="text-[11px] opacity-90">{alert.mechanism}</p>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] font-semibold text-cyan-200">
+                        {alert.sinkWashProtocol}
+                      </span>
+                      <button
+                        onClick={() => {
+                          closeChemicalModal();
+                          openSinkModal();
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-cyan-400 text-slate-950 font-bold text-[10px] flex-shrink-0 flex items-center gap-1"
+                      >
+                        <Droplets className="w-3 h-3" />
+                        <span>Rửa Tại Bồn Nước</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT: 8 Reagent Dispensers + Actions */}
+          <div className="lg:col-span-6 flex flex-col justify-between gap-3">
+            <div className="space-y-2 max-h-[58vh] overflow-y-auto pr-1">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  CHỌN HÓA CHẤT RÓT VÀO CỐC (500 mL MAX)
+                </h4>
+                <button
+                  onClick={() => addChemicalToTestBeaker('WATER', 100)}
+                  disabled={total >= capacity}
+                  className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 disabled:opacity-40"
+                >
+                  + Rót đệm 100mL Nước trước (Chuẩn AAA)
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {DISPENSABLE_REAGENTS.map((cfg) => {
+                  const spec = REAGENT_DATABASE[cfg.id];
+                  return (
+                    <div key={cfg.id} className={`p-2.5 rounded-xl border space-y-1.5 ${cfg.badgeClass}`}>
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                            style={{ backgroundColor: spec.colorHex }}
+                          />
+                          <span className="text-xs font-bold text-white truncate">
+                            {spec.formula} — {spec.name}
+                          </span>
+                        </div>
+                        <span className="text-[9px] font-mono opacity-80 flex-shrink-0">
+                          {spec.defaultConcentrationPercent}%
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-1">
+                        {cfg.amounts.map((amt) => (
+                          <button
+                            key={`${cfg.id}_${amt}`}
+                            onClick={() => addChemicalToTestBeaker(cfg.id, amt)}
+                            disabled={total >= capacity}
+                            className={`py-1 rounded-lg bg-slate-900 border text-[11px] font-mono font-bold transition-all disabled:opacity-40 ${cfg.btnClass}`}
+                          >
+                            +{amt}mL
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bottom Controls */}
+            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-2">
               <button
                 onClick={resetChemicalBeaker}
-                className="w-full sm:flex-1 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs font-bold flex items-center justify-center space-x-2 transition-all"
+                className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Đổ Bỏ & Làm Sạch Cốc</span>
@@ -383,11 +466,20 @@ export function ChemicalDispenserModal() {
 
               <button
                 onClick={() => {
-                  useLabStore.getState().closeActiveLabUI();
+                  closeChemicalModal();
+                  openSinkModal();
                 }}
-                className="w-full sm:flex-1 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-lab-cyan hover:bg-cyan-400 text-slate-950 text-xs font-bold transition-all shadow-lg shadow-lab-cyan/30"
+                className="py-2.5 px-4 rounded-xl bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5"
               >
-                Hoàn Tất & Giữ Cốc [X]
+                <Droplets className="w-4 h-4" />
+                <span>Đến Bồn Rửa SDS</span>
+              </button>
+
+              <button
+                onClick={() => useLabStore.getState().closeActiveLabUI()}
+                className="py-2.5 px-5 rounded-xl bg-lab-cyan hover:bg-cyan-400 text-slate-950 text-xs font-bold"
+              >
+                Hoàn Tất [X]
               </button>
             </div>
           </div>

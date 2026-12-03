@@ -1,8 +1,48 @@
 import * as THREE from 'three';
 import { Point2D } from '../data/vectorDesigns';
 import { EngravingPhysicalParameters } from '../data/engravingProfiles';
+import type { LaserPhysicsResult } from './laserPhysicsEngine';
 
 export type { Point2D };
+
+export interface PhysicsEngravingBridgeParams {
+  spotRadiusNorm: number;
+  kerfWidthMm: number;
+  depthPerPassMm: number;
+  cumulativeDepthMm: number;
+  hazWidthNorm: number;
+  hazWidthUm: number;
+  defocusBlur: number;
+  thermalRiskScore: number;
+  isBelowThreshold: boolean;
+  passes: number;
+}
+
+/**
+ * Translates quantitative laser physics outputs into normalized UV engraving parameters.
+ */
+export function deriveEngravingParamsFromPhysics(
+  sim: LaserPhysicsResult,
+  workpieceSizeMm = 100
+): PhysicsEngravingBridgeParams {
+  const safeSizeMm = Math.max(1, workpieceSizeMm);
+  const w0 = Math.max(1e-6, sim.beamWaistRadiusW0Mm);
+  const defocusRatio = Math.max(0, sim.spotRadiusMm / w0 - 1);
+
+  return {
+    spotRadiusNorm: Math.max(0.001, Math.min(0.25, sim.spotRadiusMm / safeSizeMm)),
+    kerfWidthMm: sim.kerfWidthMm,
+    depthPerPassMm: sim.depthPerPassMm,
+    cumulativeDepthMm: sim.actualDepthMm,
+    hazWidthNorm:
+      sim.hazWidthUm > 0 ? Math.min(0.25, (sim.hazWidthUm / 1000) / safeSizeMm) : 0,
+    hazWidthUm: sim.hazWidthUm,
+    defocusBlur: Number(Math.min(3.0, defocusRatio).toFixed(4)),
+    thermalRiskScore: sim.thermalRiskScore,
+    isBelowThreshold: !sim.isAboveAblationThreshold || sim.actualDepthMm <= 0,
+    passes: sim.passes,
+  };
+}
 
 /**
  * Generates closed-polygon scanline hatching or cross-hatching toolpaths
@@ -469,6 +509,61 @@ export class EngravingDepthMapManager {
       const u = u1 + (u2 - u1) * t;
       const v = v1 + (v2 - v1) * t;
       this.stampAblation(u, v, radiusNorm, depthDeltaMm / Math.sqrt(steps));
+    }
+  }
+
+  /**
+   * Stamps a stroke driven by quantitative LaserPhysicsResult: skips stamping if below F_th,
+   * widens spot radius under defocus deltaZ, and transfers multi-pass attenuated depth.
+   */
+  stampPhysicsStroke(
+    u1: number,
+    v1: number,
+    u2: number,
+    v2: number,
+    sim: LaserPhysicsResult,
+    workpieceSizeMm = 100,
+    stepRatio = 0.5
+  ): void {
+    const bridge = deriveEngravingParamsFromPhysics(sim, workpieceSizeMm);
+    if (bridge.isBelowThreshold || bridge.cumulativeDepthMm <= 0) return;
+
+    this.stampStroke(
+      u1,
+      v1,
+      u2,
+      v2,
+      bridge.spotRadiusNorm,
+      bridge.cumulativeDepthMm,
+      stepRatio
+    );
+  }
+
+  /**
+   * Stamps an entire 2D millimeter toolpath using quantitative physics parameters.
+   */
+  applyPhysicsToolpath(
+    paths: Point2D[][],
+    sim: LaserPhysicsResult,
+    workpieceSizeMm = 100
+  ): void {
+    const bridge = deriveEngravingParamsFromPhysics(sim, workpieceSizeMm);
+    if (bridge.isBelowThreshold || bridge.cumulativeDepthMm <= 0) return;
+
+    const safeSizeMm = Math.max(1, workpieceSizeMm);
+    for (const stroke of paths) {
+      for (let i = 0; i < stroke.length - 1; i++) {
+        const [x1, y1] = stroke[i];
+        const [x2, y2] = stroke[i + 1];
+        this.stampStroke(
+          x1 / safeSizeMm,
+          y1 / safeSizeMm,
+          x2 / safeSizeMm,
+          y2 / safeSizeMm,
+          bridge.spotRadiusNorm,
+          bridge.cumulativeDepthMm
+        );
+      }
     }
   }
 

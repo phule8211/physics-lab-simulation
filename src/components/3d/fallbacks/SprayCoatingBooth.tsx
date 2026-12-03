@@ -2,10 +2,12 @@ import React, { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../../store/useLabStore';
 import { COATING_FINISHES } from '../../../data/coatingFinishes';
-import { MATERIALS_CATALOG } from '../../../data/materialsConfig';
+import { resolveMaterialItem } from '../../../data/materialsConfig';
 import { computeBoundingBox } from '../../../data/vectorDesigns';
+import { computeSprayCoatingThickness } from '../../../utils/chemistryEngine';
 
 /**
  * Spray Mist Particle Emitter:
@@ -105,6 +107,7 @@ function SprayMistParticles({
 export function SprayCoatingBooth() {
   const {
     selectedCoatingFinish,
+    sprayParams,
     coatingCoverage,
     curingProgress,
     isSpraying,
@@ -122,11 +125,43 @@ export function SprayCoatingBooth() {
     stopCuring,
     resetCoating,
     toggleTurntable,
-  } = useLabStore();
+  } = useLabStore(
+    useShallow((s) => ({
+      selectedCoatingFinish: s.selectedCoatingFinish,
+      sprayParams: s.sprayParams,
+      coatingCoverage: s.coatingCoverage,
+      curingProgress: s.curingProgress,
+      isSpraying: s.isSpraying,
+      isCuring: s.isCuring,
+      isTurntableRotating: s.isTurntableRotating,
+      setCoatingCoverage: s.setCoatingCoverage,
+      setCuringProgress: s.setCuringProgress,
+      selectedMaterial: s.selectedMaterial,
+      currentToolpaths: s.currentToolpaths,
+      currentDesignName: s.currentDesignName,
+      activeStationId: s.activeStationId,
+      startSpraying: s.startSpraying,
+      stopSpraying: s.stopSpraying,
+      startCuring: s.startCuring,
+      stopCuring: s.stopCuring,
+      resetCoating: s.resetCoating,
+      toggleTurntable: s.toggleTurntable,
+    }))
+  );
 
   const turntableRef = useRef<THREE.Group>(null);
+  const customMaterials = useLabStore((s) => s.customMaterials);
   const finishConfig = COATING_FINISHES[selectedCoatingFinish] || COATING_FINISHES.CLEAR_GLOSS;
-  const matConfig = MATERIALS_CATALOG[selectedMaterial] || MATERIALS_CATALOG.WOOD;
+  const matConfig = resolveMaterialItem(selectedMaterial, customMaterials);
+  const coatingPhysics = useMemo(
+    () =>
+      computeSprayCoatingThickness({
+        finishId: selectedCoatingFinish,
+        ...sprayParams,
+        coveragePercent: coatingCoverage,
+      }),
+    [selectedCoatingFinish, sprayParams, coatingCoverage]
+  );
   const isWafer = selectedMaterial === 'SILICON';
 
   const bbox = useMemo(() => computeBoundingBox(currentToolpaths), [currentToolpaths]);
@@ -142,9 +177,10 @@ export function SprayCoatingBooth() {
       turntableRef.current.rotation.y += delta * 0.65;
     }
 
-    // 2. Hold spray progression
+    // 2. Hold spray progression modulated by pressure and nozzle distance
     if (isSpraying && coatingCoverage < 100) {
-      setCoatingCoverage(coatingCoverage + delta * 24.0);
+      const rateScale = Math.sqrt(sprayParams.pressureBar / 2.5) * (20 / sprayParams.nozzleDistanceCm);
+      setCoatingCoverage(coatingCoverage + delta * 24.0 * rateScale);
     }
 
     // 3. UV Curing progression
@@ -464,12 +500,12 @@ export function SprayCoatingBooth() {
             </Text>
             <Text
               position={[0, -0.13, 0]}
-              fontSize={0.028}
+              fontSize={0.025}
               color={coatingCoverage >= 100 ? '#34d399' : '#fbbf24'}
               anchorX="center"
               anchorY="middle"
             >
-              {`ĐỘ PHỦ: ${coatingCoverage.toFixed(0)}% • SẤY UV: ${curingProgress.toFixed(0)}%`}
+              {`ĐỘ PHỦ: ${coatingCoverage.toFixed(0)}% • DFT: ${coatingPhysics.dryFilmThicknessUm}µm • UV: ${curingProgress.toFixed(0)}%`}
             </Text>
           </group>
         </group>

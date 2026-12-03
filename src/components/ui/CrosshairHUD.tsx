@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore, StationId, MachineId, playerWorldState } from '../../store/useLabStore';
 import { sound } from '../../utils/audioSystem';
 import { STATIONS } from '../../data/labConfig';
@@ -20,9 +21,14 @@ import {
   Sparkles,
   Zap,
   Settings,
+  Wrench,
+  BookOpen,
+  Gamepad2,
+  ClipboardCheck,
 } from 'lucide-react';
 import { CompassWidget } from './CompassWidget';
 import { CatHandsDropdown } from './CatHandsDropdown';
+import { QuickStationBar } from './QuickStationBar';
 
 const SECOND_FLOOR_HUD_INFO: Record<string, { shortName: string; wavelength: string; hint: string }> = {
   npc_dung: {
@@ -54,6 +60,12 @@ const SECOND_FLOOR_HUD_INFO: Record<string, { shortName: string; wavelength: str
 
 export function CrosshairHUD() {
   const {
+    appMode,
+    setAppMode,
+    isSopHudOpen,
+    setSopHudOpen,
+    sopScore,
+    activeFaults,
     mode,
     hoveredStationId,
     hoveredDistance,
@@ -90,7 +102,52 @@ export function CrosshairHUD() {
     cycleGraphicsQuality,
     targetFps,
     openSettingsModal,
-  } = useLabStore();
+  } = useLabStore(
+    useShallow((s) => ({
+      appMode: s.appMode,
+      setAppMode: s.setAppMode,
+      isSopHudOpen: s.isSopHudOpen,
+      setSopHudOpen: s.setSopHudOpen,
+      sopScore: s.sopScore,
+      activeFaults: s.activeFaults,
+      mode: s.mode,
+      hoveredStationId: s.hoveredStationId,
+      hoveredDistance: s.hoveredDistance,
+      activeStationId: s.activeStationId,
+      isPointerLocked: s.isPointerLocked,
+      isMachineRunning: s.isMachineRunning,
+      soundEnabled: s.soundEnabled,
+      toggleMachineRunning: s.toggleMachineRunning,
+      toggleSound: s.toggleSound,
+      enterInspection: s.enterInspection,
+      exitInspection: s.exitInspection,
+      cutProgress: s.cutProgress,
+      openSpecimenModal: s.openSpecimenModal,
+      openHelpModal: s.openHelpModal,
+      toggleStats: s.toggleStats,
+      isStatsVisible: s.isStatsVisible,
+      isThirdPersonView: s.isThirdPersonView,
+      toggleThirdPersonView: s.toggleThirdPersonView,
+      nearbyStations: s.nearbyStations,
+      activeTargetIndex: s.activeTargetIndex,
+      cycleInteractiveTarget: s.cycleInteractiveTarget,
+      isAptomatOn: s.isAptomatOn,
+      toggleAptomat: s.toggleAptomat,
+      isCeilingLampsAptomatOn: s.isCeilingLampsAptomatOn,
+      toggleCeilingLampsAptomat: s.toggleCeilingLampsAptomat,
+      openWorkbenchModal: s.openWorkbenchModal,
+      openNpcDialog: s.openNpcDialog,
+      openChemicalModal: s.openChemicalModal,
+      openEquipmentModal: s.openEquipmentModal,
+      openSinkModal: s.openSinkModal,
+      openDesignModal: s.openDesignModal,
+      openLandingPage: s.openLandingPage,
+      graphicsQuality: s.graphicsQuality,
+      cycleGraphicsQuality: s.cycleGraphicsQuality,
+      targetFps: s.targetFps,
+      openSettingsModal: s.openSettingsModal,
+    }))
+  );
 
   const getTargetDisplayName = (id: StationId): string => {
     if (id === 'aptomat_tube_lights') return 'Aptomat 4 Đèn Dài (CB-01)';
@@ -213,6 +270,57 @@ export function CrosshairHUD() {
         <div className="flex flex-col items-end space-y-1.5 sm:space-y-2 pointer-events-auto">
           {/* Quick Toolbar (Mute sound, Diagnostics, Help, Simulation Toggle) */}
           <div className="flex items-center space-x-1 sm:space-x-2">
+            {/* Workspace Mode Quick Toggle (Engineering / Training SOP / Sandbox 3D) */}
+            <button
+              onClick={() => {
+                const order = ['engineering', 'training_sop', 'sandbox'] as const;
+                const next = order[(order.indexOf(appMode) + 1) % order.length];
+                setAppMode(next);
+              }}
+              className={`glass-pill px-2.5 py-2 rounded-lg text-xs font-medium flex items-center space-x-1.5 border transition-all duration-200 ${
+                appMode === 'engineering'
+                  ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
+                  : appMode === 'training_sop'
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                    : 'border-violet-500/50 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
+              }`}
+              aria-label="Chuyển đổi chế độ Engineering / Training SOP / Sandbox 3D"
+              title="Nhấn để chuyển nhanh chế độ: Engineering Direct -> Training SOP -> Sandbox 3D"
+            >
+              {appMode === 'engineering' ? (
+                <Wrench className="w-3.5 h-3.5 text-cyan-300" />
+              ) : appMode === 'training_sop' ? (
+                <BookOpen className="w-3.5 h-3.5 text-emerald-300" />
+              ) : (
+                <Gamepad2 className="w-3.5 h-3.5 text-violet-300" />
+              )}
+              <span className="font-mono text-[10px] font-bold uppercase hidden sm:inline">
+                {appMode === 'engineering'
+                  ? 'Engineering'
+                  : appMode === 'training_sop'
+                    ? 'SOP'
+                    : 'Sandbox 3D'}
+              </span>
+            </button>
+
+            {/* SOP Checklist & Fault Injection Drawer Quick Toggle */}
+            <button
+              onClick={() => setSopHudOpen(!isSopHudOpen)}
+              className={`glass-pill px-2.5 py-2 rounded-lg text-xs font-medium flex items-center space-x-1.5 border transition-all duration-200 ${
+                activeFaults.length > 0
+                  ? 'border-rose-500/60 bg-rose-500/20 text-rose-200 animate-pulse'
+                  : appMode === 'training_sop' || isSopHudOpen
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                    : 'border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-800/60'
+              }`}
+              title="Mở bảng sát hạch SOP 7 bước & Giả lập sự cố (Fault Injection)"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              <span className="font-mono text-[10px] font-bold hidden lg:inline">
+                SOP {sopScore}đ
+              </span>
+            </button>
+
             {/* Phanulab Info Landing Page Reopen Button */}
             <button
               onClick={openLandingPage}
@@ -260,10 +368,12 @@ export function CrosshairHUD() {
               <span className="font-mono text-[11px]">FPS</span>
             </button>
 
-            {/* Cat Hands Held Item Quick Selector Dropdown */}
-            <div className="hidden sm:block">
-              <CatHandsDropdown />
-            </div>
+            {/* Cat Hands Held Item Quick Selector Dropdown (Sandbox only) */}
+            {appMode === 'sandbox' && (
+              <div className="hidden sm:block">
+                <CatHandsDropdown />
+              </div>
+            )}
 
             {/* Help Shortcuts Modal */}
             <button
@@ -309,10 +419,13 @@ export function CrosshairHUD() {
         </div>
       </header>
 
+      {/* Engineering & SOP Quick Station Bar */}
+      {appMode !== 'sandbox' && <QuickStationBar />}
+
       {/* =========================================================================
-          CENTER RETICLE / CROSSHAIR: Strictly locked to viewport center (50%, 50%)
+          CENTER RETICLE / CROSSHAIR (Sandbox FPS mode only)
          ========================================================================= */}
-      {mode === 'WALKING' && (
+      {appMode === 'sandbox' && mode === 'WALKING' && (
         <div
           id="hud-center-reticle"
           className="fixed pointer-events-none z-20 flex flex-col items-center justify-center will-change-transform"
@@ -404,10 +517,10 @@ export function CrosshairHUD() {
       {/* =========================================================================
           INSPECTION OVERLAY: 3D Orbit Tip on Canvas
          ========================================================================= */}
-      {mode === 'INSPECTING' && (
+      {(mode === 'INSPECTING' || (appMode !== 'sandbox' && mode === 'WALKING')) && (
         <div className="hidden md:flex absolute bottom-6 left-6 glass-panel rounded-xl px-3.5 py-2.5 items-center space-x-2 text-xs text-slate-300 border border-slate-700/80 shadow-lg pointer-events-auto">
           <Move3d className="w-4 h-4 text-lab-cyan animate-pulse" />
-          <span>Kéo chuột trên màn hình để xoay 360° quan sát máy</span>
+          <span>Kéo chuột trên màn hình để xoay 360° • Cuộn để zoom</span>
         </div>
       )}
 
@@ -433,7 +546,7 @@ export function CrosshairHUD() {
           1. Left Column: Workshop Controls Hotkeys [WASD, Chuột, E, 9, O, C, T, P/5, G]
           2. Right Column: Workstations Quick Selection [1-5]
          ========================================================================= */}
-      {mode === 'WALKING' && !hoveredStationId && (
+      {appMode === 'sandbox' && mode === 'WALKING' && !hoveredStationId && (
         <>
           {/* CỘT DỌC BÊN TRÁI: ĐIỀU KHIỂN & PHÍM TẮT */}
           <aside
@@ -582,7 +695,9 @@ export function CrosshairHUD() {
                   onClick={() => {
                     if (activeStationId === st.id) {
                       exitInspection();
-                      document.querySelector('canvas')?.requestPointerLock();
+                      if (useLabStore.getState().appMode === 'sandbox') {
+                        document.querySelector('canvas')?.requestPointerLock();
+                      }
                     } else {
                       if (document.pointerLockElement) {
                         document.exitPointerLock();

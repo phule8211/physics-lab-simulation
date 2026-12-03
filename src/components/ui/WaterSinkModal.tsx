@@ -1,6 +1,18 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
-import { X, Droplets, Waves, Sliders, Play, Square, Check, Gauge } from 'lucide-react';
+import { evaluateChemicalSafety } from '../../utils/chemistryEngine';
+import {
+  X,
+  Droplets,
+  Waves,
+  Sliders,
+  Play,
+  Square,
+  Check,
+  ShieldAlert,
+  CheckCircle2,
+} from 'lucide-react';
 
 export function WaterSinkModal() {
   const {
@@ -11,8 +23,25 @@ export function WaterSinkModal() {
     isSinkTapRunning,
     toggleSinkTap,
     dispenseWaterIntoBeaker,
+    performEmergencySinkRinse,
+    emergencyWashProgress,
     chemicalBeaker,
-  } = useLabStore();
+    chemicalSafetyPpe,
+  } = useLabStore(
+    useShallow((s) => ({
+      isSinkModalOpen: s.isSinkModalOpen,
+      closeSinkModal: s.closeSinkModal,
+      sinkWaterFlowRate: s.sinkWaterFlowRate,
+      setSinkWaterFlowRate: s.setSinkWaterFlowRate,
+      isSinkTapRunning: s.isSinkTapRunning,
+      toggleSinkTap: s.toggleSinkTap,
+      dispenseWaterIntoBeaker: s.dispenseWaterIntoBeaker,
+      performEmergencySinkRinse: s.performEmergencySinkRinse,
+      emergencyWashProgress: s.emergencyWashProgress,
+      chemicalBeaker: s.chemicalBeaker,
+      chemicalSafetyPpe: s.chemicalSafetyPpe,
+    }))
+  );
 
   // Automatically release mouse pointer when modal opens
   useEffect(() => {
@@ -21,10 +50,23 @@ export function WaterSinkModal() {
     }
   }, [isSinkModalOpen]);
 
+  const safety = useMemo(
+    () =>
+      evaluateChemicalSafety(
+        chemicalBeaker,
+        chemicalSafetyPpe,
+        chemicalBeaker.pourHistory
+      ),
+    [chemicalBeaker, chemicalSafetyPpe]
+  );
+
   if (!isSinkModalOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn select-none">
+    <div
+      data-testid="water-sink-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn select-none"
+    >
       <div className="relative w-full max-w-2xl bg-slate-900/95 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-slate-800 bg-slate-950/50">
@@ -34,17 +76,15 @@ export function WaterSinkModal() {
             </div>
             <div>
               <h2 className="text-base font-bold text-white tracking-wide">
-                BỒN NƯỚC & VÒI CỔ NGỖNG THÍ NGHIỆM
+                BỒN NƯỚC DI & TRẠM XẢ RỬA KHẨN CẤP (SDS WASH STATION)
               </h2>
               <p className="text-xs text-slate-400">
-                Điều chỉnh lưu lượng van nước và đong nước khử ion DI Water vào cốc to
+                Điều chỉnh van DI Water, tráng rửa mẫu sau ăn mòn & xử lý sự cố hóa chất theo SDS
               </p>
             </div>
           </div>
           <button
-            onClick={() => {
-              useLabStore.getState().closeActiveLabUI();
-            }}
+            onClick={() => useLabStore.getState().closeActiveLabUI()}
             className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
             title="Đóng (X / ESC)"
           >
@@ -53,9 +93,65 @@ export function WaterSinkModal() {
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-6 overflow-y-auto">
+        <div className="p-5 space-y-4 overflow-y-auto">
+          {/* Emergency SDS Decontamination Section when beaker has hazards */}
+          {(safety.alerts.length > 0 || safety.totalVolumeMl > 0 || emergencyWashProgress >= 100) && (
+            <div
+              className={`p-4 rounded-2xl border space-y-2.5 ${
+                safety.overallRisk === 'CRITICAL'
+                  ? 'bg-rose-950/60 border-rose-500'
+                  : safety.overallRisk === 'DANGER'
+                  ? 'bg-amber-950/40 border-amber-500/60'
+                  : 'bg-emerald-950/30 border-emerald-500/40'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  {emergencyWashProgress >= 100 && safety.totalVolumeMl === 0 ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  ) : (
+                    <ShieldAlert className="w-4 h-4 text-rose-400" />
+                  )}
+                  <span>
+                    {safety.totalVolumeMl === 0 && emergencyWashProgress >= 100
+                      ? 'ĐÃ RỬA TRÔI & KHỬ NHIỄM HOÀN TẤT (AN TOÀN)'
+                      : `Dung dịch trong cốc: ${safety.detectedMixtureName} (${safety.totalVolumeMl}mL)`}
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-black/40 text-cyan-300 border border-white/10">
+                  Lưu lượng SDS đề xuất: {safety.recommendedSinkFlowPercent}%
+                </span>
+              </div>
+
+              {safety.alerts.length > 0 && (
+                <div className="space-y-1.5 text-[11px]">
+                  {safety.alerts.slice(0, 2).map((al) => (
+                    <div key={al.id} className="p-2 rounded-lg bg-black/30 border border-white/10">
+                      <div className="font-bold text-amber-200">
+                        [{al.ghsCodes.join('/')}] {al.title}
+                      </div>
+                      <div className="text-cyan-200 mt-0.5">{al.sinkWashProtocol}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] font-mono text-slate-300">
+                  Nguyên tắc: Luôn pha loãng từ từ lượng nước dư lớn; bật vòi &ge; {safety.recommendedSinkFlowPercent}% khi xả.
+                </span>
+                <button
+                  onClick={() => performEmergencySinkRinse(true)}
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-bold text-xs flex-shrink-0 shadow-md"
+                >
+                  Xả Rửa Khẩn Cấp & Trung Hòa Cốc
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* 1. Tap Status & Live Stream Indicator */}
-          <div className="p-5 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between">
+          <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <div
                 className={`w-12 h-12 rounded-2xl flex items-center justify-center border transition-all duration-300 ${
@@ -85,7 +181,6 @@ export function WaterSinkModal() {
               </div>
             </div>
 
-            {/* Toggle Tap Button */}
             <button
               onClick={toggleSinkTap}
               className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center space-x-2 transition-all ${
@@ -108,8 +203,8 @@ export function WaterSinkModal() {
             </button>
           </div>
 
-          {/* 2. Adjustable Water Flow Rate Slider (Điều chỉnh lưu lượng nước) */}
-          <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-3">
+          {/* 2. Adjustable Water Flow Rate Slider */}
+          <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-3">
             <div className="flex justify-between items-center">
               <div className="flex items-center space-x-2 text-xs font-bold text-slate-300">
                 <Sliders className="w-4 h-4 text-cyan-400" />
@@ -133,12 +228,12 @@ export function WaterSinkModal() {
             <div className="flex justify-between text-[10px] font-mono text-slate-500">
               <span>Chảy nhỏ giọt (10%)</span>
               <span>Lưu lượng vừa (50%)</span>
-              <span>Chảy tối đa (100%)</span>
+              <span>Xả khẩn cấp tối đa (100%)</span>
             </div>
           </div>
 
-          {/* 3. Quick Dispense Presets into Large Beaker (Rót trực tiếp vào cốc to) */}
-          <div className="p-5 rounded-2xl bg-cyan-950/30 border border-cyan-500/30 space-y-3">
+          {/* 3. Quick Dispense Presets into Large Beaker */}
+          <div className="p-4 rounded-2xl bg-cyan-950/30 border border-cyan-500/30 space-y-3">
             <div className="flex justify-between items-center">
               <div className="flex items-center space-x-2 text-xs font-bold text-white">
                 <Droplets className="w-4 h-4 text-cyan-300" />
@@ -149,16 +244,12 @@ export function WaterSinkModal() {
               </span>
             </div>
 
-            <p className="text-xs text-slate-300">
-              Nhấn để mở vòi và tự động lấy chính xác lượng nước cất DI vào cốc to:
-            </p>
-
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {[50, 100, 200, 300].map((amt) => (
                 <button
                   key={`dispense_${amt}`}
                   onClick={() => dispenseWaterIntoBeaker(amt)}
-                  className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-200 text-xs font-mono font-bold transition-all flex flex-col items-center justify-center space-y-0.5 group hover:scale-[1.03]"
+                  className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-200 text-xs font-mono font-bold transition-all flex flex-col items-center justify-center"
                 >
                   <span className="text-white text-sm font-bold">+{amt} mL</span>
                   <span className="text-[10px] text-cyan-400 font-normal">Nước DI</span>
@@ -169,11 +260,13 @@ export function WaterSinkModal() {
         </div>
 
         {/* Footer */}
-        <div className="p-5 border-t border-slate-800 bg-slate-950/50 flex justify-end">
+        <div className="p-4 border-t border-slate-800 bg-slate-950/50 flex justify-end">
           <button
             onClick={() => {
               closeSinkModal();
-              document.querySelector('canvas')?.requestPointerLock();
+              if (useLabStore.getState().appMode === 'sandbox') {
+                document.querySelector('canvas')?.requestPointerLock();
+              }
             }}
             className="px-6 py-2.5 rounded-2xl bg-lab-cyan hover:bg-cyan-400 text-slate-950 text-xs font-bold transition-all shadow-lg shadow-lab-cyan/30 flex items-center space-x-2"
           >

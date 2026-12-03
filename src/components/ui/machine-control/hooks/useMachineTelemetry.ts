@@ -1,15 +1,17 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useLabStore, MachineId } from '../../../../store/useLabStore';
-import { MATERIALS_CATALOG, MaterialInteraction } from '../../../../data/materialsConfig';
+import { MaterialInteraction, resolveMaterialItem } from '../../../../data/materialsConfig';
 import { STATIONS } from '../../../../data/labConfig';
+import { resolveCalibrationProfile } from '../../../../data/calibrationProfiles';
+import type { MachineCalibrationProfile } from '../../../../types/lab';
 import { BoundingBox, computeBoundingBox } from '../../../../data/vectorDesigns';
 import {
   getRecommendedParameters,
   LaserPhysicsResult,
-  MATERIAL_PHYSICAL_SPECS,
   MaterialPhysicalSpec,
   RecommendedSettings,
+  resolveMaterialPhysicalSpec,
   simulateLaserPhysics,
 } from '../../../../utils/laserPhysicsEngine';
 
@@ -67,10 +69,12 @@ export function useStationOverlayContext() {
       exitInspection();
     }
     dismissMachineDock();
-    try {
-      document.querySelector('canvas')?.requestPointerLock();
-    } catch {
-      // Ignore pointer lock errors when headless or interrupted
+    if (useLabStore.getState().appMode === 'sandbox') {
+      try {
+        document.querySelector('canvas')?.requestPointerLock();
+      } catch {
+        // Ignore pointer lock errors when headless or interrupted
+      }
     }
   };
 
@@ -96,10 +100,15 @@ export function useDesignBoundingBox(): BoundingBox {
  * Material optical interaction metadata for the active laser machine.
  */
 export function useMaterialInteraction(stationId: string | null) {
-  const selectedMaterial = useLabStore((s) => s.selectedMaterial);
-  const processMode = useLabStore((s) => s.processMode);
+  const { selectedMaterial, processMode, customMaterials } = useLabStore(
+    useShallow((s) => ({
+      selectedMaterial: s.selectedMaterial,
+      processMode: s.processMode,
+      customMaterials: s.customMaterials,
+    }))
+  );
 
-  const currentMatConfig = MATERIALS_CATALOG[selectedMaterial] || MATERIALS_CATALOG.WOOD;
+  const currentMatConfig = resolveMaterialItem(selectedMaterial, customMaterials);
   const interaction =
     (stationId ? currentMatConfig?.interactions?.[stationId] : undefined) || DEFAULT_INTERACTION;
 
@@ -114,23 +123,70 @@ export function useMaterialInteraction(stationId: string | null) {
 }
 
 /**
+ * Resolves the active real-machine calibration profile for the given laser station.
+ */
+export function useActiveMachineCalibration(targetMachineId: MachineId): MachineCalibrationProfile {
+  const { activeCalibrationProfileIds, customCalibrationProfiles } = useLabStore(
+    useShallow((s) => ({
+      activeCalibrationProfileIds: s.activeCalibrationProfileIds,
+      customCalibrationProfiles: s.customCalibrationProfiles,
+    }))
+  );
+  return useMemo(
+    () =>
+      resolveCalibrationProfile(
+        targetMachineId,
+        activeCalibrationProfileIds,
+        customCalibrationProfiles
+      ),
+    [targetMachineId, activeCalibrationProfileIds, customCalibrationProfiles]
+  );
+}
+
+/**
  * Memoized AI-recommended optimal laser parameters for active machine, material, and process mode.
  */
 export function useRecommendedLaserPreset(targetMachineId: MachineId): {
   recSettings: RecommendedSettings;
   matPhys: MaterialPhysicalSpec;
 } {
-  const { selectedMaterial, processMode } = useLabStore(
+  const {
+    selectedMaterial,
+    processMode,
+    customMaterials,
+    activeCalibrationProfileIds,
+    customCalibrationProfiles,
+  } = useLabStore(
     useShallow((s) => ({
       selectedMaterial: s.selectedMaterial,
       processMode: s.processMode,
+      customMaterials: s.customMaterials,
+      activeCalibrationProfileIds: s.activeCalibrationProfileIds,
+      customCalibrationProfiles: s.customCalibrationProfiles,
     }))
   );
 
-  const matPhys = MATERIAL_PHYSICAL_SPECS[selectedMaterial] || MATERIAL_PHYSICAL_SPECS.WOOD;
+  const calibrationProfile = useMemo(
+    () =>
+      resolveCalibrationProfile(
+        targetMachineId,
+        activeCalibrationProfileIds,
+        customCalibrationProfiles
+      ),
+    [targetMachineId, activeCalibrationProfileIds, customCalibrationProfiles]
+  );
+
+  const matPhys = useMemo(
+    () => resolveMaterialPhysicalSpec(selectedMaterial, customMaterials),
+    [selectedMaterial, customMaterials]
+  );
   const recSettings = useMemo(
-    () => getRecommendedParameters(targetMachineId, selectedMaterial, processMode),
-    [targetMachineId, selectedMaterial, processMode]
+    () =>
+      getRecommendedParameters(targetMachineId, selectedMaterial, processMode, {
+        customMaterials,
+        calibrationProfile,
+      }),
+    [targetMachineId, selectedMaterial, processMode, customMaterials, calibrationProfile]
   );
 
   return { recSettings, matPhys };
@@ -142,11 +198,15 @@ export function useRecommendedLaserPreset(targetMachineId: MachineId): {
  */
 export function useMachineTelemetry(targetMachineId: MachineId): {
   laserPowerWatts: number;
+  effectivePowerWatts: number;
   scanSpeedMmS: number;
   pulseFrequencyKhz: number;
+  focalOffsetMm: number;
+  passes: number;
   processMode: string;
   linearEnergyDensity: number;
   matPhys: MaterialPhysicalSpec;
+  calibrationProfile: MachineCalibrationProfile;
   recSettings: RecommendedSettings;
   liveSim: LaserPhysicsResult;
 } {
@@ -154,23 +214,65 @@ export function useMachineTelemetry(targetMachineId: MachineId): {
     laserPowerWatts,
     scanSpeedMmS,
     pulseFrequencyKhz,
+    focalOffsetMm,
+    passes,
     selectedMaterial,
     processMode,
+    customMaterials,
+    activeCalibrationProfileIds,
+    customCalibrationProfiles,
+    lensContaminationFactor,
+    chillerStatus,
   } = useLabStore(
     useShallow((s) => ({
       laserPowerWatts: s.laserPowerWatts,
       scanSpeedMmS: s.scanSpeedMmS,
       pulseFrequencyKhz: s.pulseFrequencyKhz,
+      focalOffsetMm: s.focalOffsetMm,
+      passes: s.passes,
       selectedMaterial: s.selectedMaterial,
       processMode: s.processMode,
+      customMaterials: s.customMaterials,
+      activeCalibrationProfileIds: s.activeCalibrationProfileIds,
+      customCalibrationProfiles: s.customCalibrationProfiles,
+      lensContaminationFactor: s.lensContaminationFactor,
+      chillerStatus: s.chillerStatus,
     }))
   );
 
-  const matPhys = MATERIAL_PHYSICAL_SPECS[selectedMaterial] || MATERIAL_PHYSICAL_SPECS.WOOD;
+  const calibrationProfile = useMemo(() => {
+    const base = resolveCalibrationProfile(
+      targetMachineId,
+      activeCalibrationProfileIds,
+      customCalibrationProfiles
+    );
+    const sootScale = Math.max(0.45, 1 - lensContaminationFactor * 0.45);
+    const chillerScale = chillerStatus === 'overheat' ? 0.65 : 1;
+    if (sootScale === 1 && chillerScale === 1) return base;
+    return {
+      ...base,
+      powerEfficiencyFactor: Number((base.powerEfficiencyFactor * sootScale * chillerScale).toFixed(3)),
+    };
+  }, [
+    targetMachineId,
+    activeCalibrationProfileIds,
+    customCalibrationProfiles,
+    lensContaminationFactor,
+    chillerStatus,
+  ]);
+
+  const matPhys = useMemo(
+    () => resolveMaterialPhysicalSpec(selectedMaterial, customMaterials),
+    [selectedMaterial, customMaterials]
+  );
 
   const recSettings = useMemo(
-    () => getRecommendedParameters(targetMachineId, selectedMaterial, processMode),
-    [targetMachineId, selectedMaterial, processMode]
+    () =>
+      getRecommendedParameters(targetMachineId, selectedMaterial, processMode, {
+        customMaterials,
+        calibrationProfile,
+      }),
+    [targetMachineId, selectedMaterial, processMode, customMaterials, calibrationProfile]
   );
 
   const liveSim = useMemo(
@@ -181,27 +283,36 @@ export function useMachineTelemetry(targetMachineId: MachineId): {
         pulseFrequencyKhz,
         targetMachineId,
         selectedMaterial,
-        processMode
+        processMode,
+        { focalOffsetMm, passes, calibrationProfile, customMaterials }
       ),
     [
       laserPowerWatts,
       scanSpeedMmS,
       pulseFrequencyKhz,
+      focalOffsetMm,
+      passes,
       targetMachineId,
       selectedMaterial,
       processMode,
+      calibrationProfile,
+      customMaterials,
     ]
   );
 
-  const linearEnergyDensity = laserPowerWatts / Math.max(1, scanSpeedMmS);
+  const linearEnergyDensity = liveSim.energyDensityJPerMm;
 
   return {
     laserPowerWatts,
+    effectivePowerWatts: liveSim.effectivePowerWatts,
     scanSpeedMmS,
     pulseFrequencyKhz,
+    focalOffsetMm,
+    passes,
     processMode,
     linearEnergyDensity,
     matPhys,
+    calibrationProfile,
     recSettings,
     liveSim,
   };

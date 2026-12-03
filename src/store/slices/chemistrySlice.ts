@@ -4,42 +4,80 @@ import type { LabState } from '../useLabStore';
 import { COATING_FINISHES } from '../../data/coatingFinishes';
 import { sound } from '../../utils/audioSystem';
 import {
+  type ChemicalSafetyPpeState,
+  type PourSequenceItem,
+  type ReagentId,
+  evaluateChemicalSafety,
+  getBeakerTotalMl,
+} from '../../utils/chemistryEngine';
+import {
   ChemicalBeakerState,
   CollectedEquipmentState,
   INITIAL_CHEMICAL_BEAKER,
+  INITIAL_CHEMICAL_SAFETY_PPE,
   INITIAL_COLLECTED_EQUIPMENT,
+  INITIAL_SPRAY_PARAMETERS,
   createActionToast,
 } from '../initialState';
 
+export interface SprayCoatingProcessParams {
+  pressureBar: number;
+  nozzleDistanceCm: number;
+  scanSpeedMmS: number;
+  passes: number;
+}
+
 /**
- * Store slice managing chemical reagents, glassware rack, laboratory sink/faucet,
- * and spray coating / UV curing surface finishing workflows.
+ * Store slice managing chemical reagents, SDS safety/PPE, wet etching parameters,
+ * glassware rack, laboratory sink/faucet, and quantitative spray coating parameters.
  */
 export interface ChemistrySlice {
-  // Chemical Reagent Station (HCl, HNO3, H2O2 & Large Beakers)
+  // Chemical Reagent Station & Beaker Mixing
   chemicalBeaker: ChemicalBeakerState;
-  addChemicalToTestBeaker: (type: 'HCl' | 'HNO3' | 'H2O2' | 'WATER', amount: number) => void;
+  chemicalSafetyPpe: ChemicalSafetyPpeState;
+  addChemicalToTestBeaker: (type: ReagentId, amount: number) => void;
   resetChemicalBeaker: () => void;
+  setChemicalSafetyPpe: (partial: Partial<ChemicalSafetyPpeState>) => void;
+  toggleChemicalPpe: (key: keyof ChemicalSafetyPpeState) => void;
+
+  // Wet Chemical Etching Parameters & Timer
+  etchBathTempC: number;
+  etchConcentrationPercent: number;
+  etchTargetDurationSec: number;
+  etchElapsedSec: number;
+  isEtchTimerRunning: boolean;
+  etchFeatureWidthUm: number;
+  setEtchBathTempC: (tempC: number) => void;
+  setEtchConcentrationPercent: (conc: number) => void;
+  setEtchTargetDurationSec: (sec: number) => void;
+  setEtchElapsedSec: (sec: number) => void;
+  setIsEtchTimerRunning: (running: boolean) => void;
+  resetEtchTimer: () => void;
+  setEtchFeatureWidthUm: (widthUm: number) => void;
 
   // Lab Glassware & Equipment Rack
   collectedEquipment: CollectedEquipmentState;
   takeEquipmentItem: (type: 'BEAKER' | 'TEST_TUBE' | 'PIPETTE') => void;
 
-  // Laboratory Water Sink & Gooseneck Faucet
+  // Laboratory Water Sink & Emergency SDS Decontamination Rinse
   sinkWaterFlowRate: number; // 0 - 100%
   isSinkTapRunning: boolean;
+  emergencyWashProgress: number; // 0 - 100%
   setSinkWaterFlowRate: (rate: number) => void;
   toggleSinkTap: () => void;
   dispenseWaterIntoBeaker: (amount: number) => void;
+  performEmergencySinkRinse: (clearBeakerAfterRinse?: boolean) => void;
 
-  // Spray Coating & Finishing State
+  // Spray Coating & Quantitative Film Thickness State
   selectedCoatingFinish: CoatingFinishId;
+  sprayParams: SprayCoatingProcessParams;
   coatingCoverage: number; // 0 - 100%
   curingProgress: number; // 0 - 100%
   isSpraying: boolean;
   isCuring: boolean;
   isTurntableRotating: boolean;
   setSelectedCoatingFinish: (finish: CoatingFinishId) => void;
+  setSprayParams: (partial: Partial<SprayCoatingProcessParams>) => void;
   startSpraying: () => void;
   stopSpraying: () => void;
   setCoatingCoverage: (cov: number) => void;
@@ -51,13 +89,24 @@ export interface ChemistrySlice {
 }
 
 export const createChemistrySlice: StateCreator<LabState, [], [], ChemistrySlice> = (set, get) => ({
-  chemicalBeaker: { ...INITIAL_CHEMICAL_BEAKER },
+  chemicalBeaker: { ...INITIAL_CHEMICAL_BEAKER, pourHistory: [] },
+  chemicalSafetyPpe: { ...INITIAL_CHEMICAL_SAFETY_PPE },
+
+  etchBathTempC: 25,
+  etchConcentrationPercent: 50,
+  etchTargetDurationSec: 180,
+  etchElapsedSec: 0,
+  isEtchTimerRunning: false,
+  etchFeatureWidthUm: 120,
+
   collectedEquipment: { ...INITIAL_COLLECTED_EQUIPMENT },
 
   sinkWaterFlowRate: 50,
   isSinkTapRunning: false,
+  emergencyWashProgress: 0,
 
   selectedCoatingFinish: 'CLEAR_GLOSS',
+  sprayParams: { ...INITIAL_SPRAY_PARAMETERS },
   coatingCoverage: 0,
   curingProgress: 0,
   isSpraying: false,
@@ -66,24 +115,102 @@ export const createChemistrySlice: StateCreator<LabState, [], [], ChemistrySlice
 
   addChemicalToTestBeaker: (type, amount) => {
     const beaker = get().chemicalBeaker;
-    const currentTotal = beaker.hcl + beaker.hno3 + beaker.h2o2 + beaker.water;
-    const allowed = Math.min(amount, beaker.capacity - currentTotal);
+    const currentTotal = getBeakerTotalMl(beaker);
+    const allowed = Math.min(Math.max(0, amount), beaker.capacity - currentTotal);
     if (allowed <= 0) return;
 
     sound.playLiquidPour();
-    const updated = { ...beaker };
+    const prevHistory: PourSequenceItem[] = beaker.pourHistory ? [...beaker.pourHistory] : [];
+    const nextHistory: PourSequenceItem[] = [
+      ...prevHistory,
+      { reagent: type, amountMl: allowed, timestamp: Date.now() },
+    ];
+
+    const updated: ChemicalBeakerState = {
+      ...beaker,
+      pourHistory: nextHistory,
+    };
+
     if (type === 'HCl') updated.hcl += allowed;
     else if (type === 'HNO3') updated.hno3 += allowed;
     else if (type === 'H2O2') updated.h2o2 += allowed;
     else if (type === 'WATER') updated.water += allowed;
+    else if (type === 'HF_BOE') updated.hfBoe = (updated.hfBoe ?? 0) + allowed;
+    else if (type === 'ACETONE') updated.acetone = (updated.acetone ?? 0) + allowed;
+    else if (type === 'IPA') updated.ipa = (updated.ipa ?? 0) + allowed;
+    else if (type === 'PHOTORESIST') updated.photoresist = (updated.photoresist ?? 0) + allowed;
 
-    set({ chemicalBeaker: updated });
+    const assessment = evaluateChemicalSafety(updated, get().chemicalSafetyPpe, nextHistory);
+
+    const topAlert = assessment.alerts[0];
+    if (get().isSopSessionActive && assessment.overallRisk === 'CRITICAL' && topAlert) {
+      get().recordSopViolation(
+        'frame_test',
+        'CRITICAL',
+        20,
+        `Vi phạm an toàn SDS (${topAlert.ghsCodes.join('/')}): ${topAlert.title}`
+      );
+    }
+
+    set({
+      chemicalBeaker: updated,
+      emergencyWashProgress: 0,
+      ...(assessment.overallRisk === 'CRITICAL' && topAlert
+        ? {
+            actionMessage: createActionToast(
+              `🚨 CẢNH BÁO SDS (${topAlert.ghsCodes.join('/')}): ${topAlert.title}`,
+              'error'
+            ),
+          }
+        : {}),
+    });
+
+    if (assessment.overallRisk === 'CRITICAL') {
+      sound.playInterlockTripSound();
+    }
   },
 
   resetChemicalBeaker: () => {
     sound.playClick();
-    set({ chemicalBeaker: { ...INITIAL_CHEMICAL_BEAKER } });
+    set({
+      chemicalBeaker: { ...INITIAL_CHEMICAL_BEAKER, pourHistory: [] },
+      emergencyWashProgress: 0,
+    });
   },
+
+  setChemicalSafetyPpe: (partial) =>
+    set((state) => ({
+      chemicalSafetyPpe: { ...state.chemicalSafetyPpe, ...partial },
+    })),
+
+  toggleChemicalPpe: (key) => {
+    sound.playClick();
+    set((state) => ({
+      chemicalSafetyPpe: {
+        ...state.chemicalSafetyPpe,
+        [key]: !state.chemicalSafetyPpe[key],
+      },
+    }));
+  },
+
+  setEtchBathTempC: (tempC) =>
+    set({ etchBathTempC: Math.max(5, Math.min(100, Number(tempC.toFixed(1)))) }),
+
+  setEtchConcentrationPercent: (conc) =>
+    set({ etchConcentrationPercent: Math.max(0, Math.min(100, Number(conc.toFixed(1)))) }),
+
+  setEtchTargetDurationSec: (sec) =>
+    set({ etchTargetDurationSec: Math.max(10, Math.min(3600, Math.round(sec))) }),
+
+  setEtchElapsedSec: (sec) =>
+    set({ etchElapsedSec: Math.max(0, Math.min(3600, Math.round(sec))) }),
+
+  setIsEtchTimerRunning: (running) => set({ isEtchTimerRunning: running }),
+
+  resetEtchTimer: () => set({ isEtchTimerRunning: false, etchElapsedSec: 0 }),
+
+  setEtchFeatureWidthUm: (widthUm) =>
+    set({ etchFeatureWidthUm: Math.max(5, Math.min(2000, Math.round(widthUm))) }),
 
   takeEquipmentItem: (type) => {
     sound.playGlassClink();
@@ -129,6 +256,41 @@ export const createChemistrySlice: StateCreator<LabState, [], [], ChemistrySlice
     }, 600);
   },
 
+  performEmergencySinkRinse: (clearBeakerAfterRinse = true) => {
+    const assessment = evaluateChemicalSafety(
+      get().chemicalBeaker,
+      get().chemicalSafetyPpe,
+      get().chemicalBeaker.pourHistory
+    );
+    const targetFlow = Math.max(85, assessment.recommendedSinkFlowPercent);
+    sound.startWaterFlow(targetFlow / 100);
+    setTimeout(() => {
+      sound.stopWaterFlow();
+    }, 800);
+
+    const remainingAfterChem = get().activeFaults.filter((f) => f !== 'chemical_spill');
+    if (remainingAfterChem.length === 0) {
+      sound.stopAlarmBuzzer();
+    }
+
+    set({
+      sinkWaterFlowRate: targetFlow,
+      isSinkTapRunning: true,
+      emergencyWashProgress: 100,
+      activeFaults: remainingAfterChem,
+      isAlarmBuzzerActive: remainingAfterChem.length > 0,
+      ...(clearBeakerAfterRinse
+        ? { chemicalBeaker: { ...INITIAL_CHEMICAL_BEAKER, pourHistory: [] } }
+        : {}),
+      actionMessage: createActionToast(
+        clearBeakerAfterRinse
+          ? `XẢ RỬA KHẨN CẤP HOÀN TẤT (Lưu lượng DI ${targetFlow}%): Đã pha loãng an toàn & thu hồi hóa chất cốc.`
+          : `ĐANG XẢ RỬA AN TOÀN (Lưu lượng DI ${targetFlow}%): Thực hiện theo quy trình SDS.`,
+        'success'
+      ),
+    });
+  },
+
   setSelectedCoatingFinish: (finish) => {
     sound.playClick();
     const conf = COATING_FINISHES[finish];
@@ -141,6 +303,28 @@ export const createChemistrySlice: StateCreator<LabState, [], [], ChemistrySlice
       ),
     });
   },
+
+  setSprayParams: (partial) =>
+    set((state) => ({
+      sprayParams: {
+        pressureBar:
+          partial.pressureBar !== undefined
+            ? Math.max(0.8, Math.min(5.5, Number(partial.pressureBar.toFixed(1))))
+            : state.sprayParams.pressureBar,
+        nozzleDistanceCm:
+          partial.nozzleDistanceCm !== undefined
+            ? Math.max(8, Math.min(45, Math.round(partial.nozzleDistanceCm)))
+            : state.sprayParams.nozzleDistanceCm,
+        scanSpeedMmS:
+          partial.scanSpeedMmS !== undefined
+            ? Math.max(20, Math.min(400, Math.round(partial.scanSpeedMmS)))
+            : state.sprayParams.scanSpeedMmS,
+        passes:
+          partial.passes !== undefined
+            ? Math.max(1, Math.min(12, Math.round(partial.passes)))
+            : state.sprayParams.passes,
+      },
+    })),
 
   startSpraying: () => {
     sound.startSpraySound();

@@ -48,5 +48,6 @@ skills-lock.json
 # Reference 3D assets & legacy docs (not part of build/runtime)
 model build lab/
 docsss/
+physics-lab-simulation/
 .vercel
 .env*

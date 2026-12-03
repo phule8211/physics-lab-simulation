@@ -15,6 +15,23 @@ import {
 } from '../../src/utils/engravingEngine';
 import { useLabStore } from '../../src/store/useLabStore';
 import { ProcessMode, ChillerStatus } from '../../src/types/lab';
+import {
+  disposeSharedThreeResources,
+  getSharedBoxGeometry,
+  getSharedResourceStats,
+  getSharedStandardMaterial,
+  setInstanceTransforms,
+} from '../../src/components/3d/utils/sharedThreeResources';
+import { exportToGcode, validateGcodeSyntax } from '../../src/utils/camExporter';
+import {
+  computeEtchKinetics,
+  evaluateChemicalSafety,
+} from '../../src/utils/chemistryEngine';
+import { simulateLaserPhysics } from '../../src/utils/laserPhysicsEngine';
+import {
+  parseCadDocumentAsync,
+  runMaterialTestGridAsync,
+} from '../../src/utils/simulationWorkerClient';
 
 export function registerStressTests() {
   // =========================================================================
@@ -539,6 +556,146 @@ export function registerStressTests() {
       expect(useLabStore.getState().isPartDetached).toBe(true);
       useLabStore.getState().setProcessMode('relief-2.5d');
       expect(useLabStore.getState().isPartDetached).toBe(false);
+    });
+  });
+
+  // =========================================================================
+  // 6. Task 12: Web Worker Offloading, 6,000-Segment CAD & Upgrade Stress
+  // =========================================================================
+  describe('STRESS 6: Web Worker Offloading, Heavy CAD & 3D Resource Stress', () => {
+    it('S6-1: 500 simulated MaterialTestGrid cells via Worker fallback (5x 10x10 sweeps) zero NaN', async () => {
+      const machines: Array<'CO2_LASER' | 'UV_LASER' | 'FIBER_LASER'> = [
+        'CO2_LASER',
+        'UV_LASER',
+        'FIBER_LASER',
+      ];
+      for (let run = 0; run < 5; run++) {
+        const machineId = machines[run % 3];
+        const res = await runMaterialTestGridAsync({
+          machineId,
+          materialId: machineId === 'FIBER_LASER' ? 'STEEL' : 'ACRYLIC',
+          mode: machineId === 'UV_LASER' ? 'ENGRAVE' : 'CUT',
+          rows: 10,
+          cols: 10,
+          xAxisParam: run % 2 === 0 ? 'speed' : 'frequency',
+          xMin: 10,
+          xMax: 120,
+          yMinPowerWatts: 10,
+          yMaxPowerWatts: 95,
+          fixedParamValue: 35,
+          cellSizeMm: 6,
+          cellGapMm: 2,
+          passes: 1 + (run % 3),
+        });
+
+        expect(res.data.cells.length).toBe(100);
+        for (const cell of res.data.cells) {
+          expect(Number.isFinite(cell.physics.fluenceJPerCm2)).toBe(true);
+          expect(Number.isFinite(cell.actualDepthMm)).toBe(true);
+          expect(Number.isFinite(cell.hazWidthUm)).toBe(true);
+          expect(cell.qualityScore >= 0 && cell.qualityScore <= 100).toBe(true);
+        }
+      }
+    });
+
+    it('S6-2: 6,000-segment DXF CAD document parsing + G-code generation under time budget', async () => {
+      const dxfParts = ['0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n'];
+      for (let i = 0; i < 6000; i++) {
+        const x = (i % 120) * 1.5;
+        const y = Math.floor(i / 120) * 1.5;
+        dxfParts.push(
+          `0\nLINE\n8\nCUT_GRID\n62\n1\n10\n${x.toFixed(2)}\n20\n${y.toFixed(2)}\n11\n${(x + 1.0).toFixed(2)}\n21\n${(y + 0.5).toFixed(2)}\n`
+        );
+      }
+      dxfParts.push('0\nENDSEC\n0\nEOF\n');
+
+      const parsed = await parseCadDocumentAsync({
+        format: 'DXF',
+        content: dxfParts.join(''),
+        fileName: 'stress_6000_seg.dxf',
+      });
+
+      expect(parsed.data.polylines.length).toBe(6000);
+      expect(parsed.durationMs).toBeLessThan(8000);
+
+      const gcode = exportToGcode(parsed.data, {
+        firmware: 'GRBL',
+        powerWatts: 60,
+        speedMmS: 30,
+      });
+      const check = validateGcodeSyntax(gcode);
+      expect(check.valid).toBe(true);
+    });
+
+    it('S6-3: Extreme Laser Physics sweep + Arrhenius Wet Etching + TATP SDS trap integrity', () => {
+      const powers = [0.1, 15, 60, 150];
+      const speeds = [1, 25, 200, 1200];
+      const defocuses = [-5, 0, 5];
+
+      for (const p of powers) {
+        for (const v of speeds) {
+          for (const dz of defocuses) {
+            const sim = simulateLaserPhysics(p, v, 40, 'CO2_LASER', 'WOOD', 'CUT', {
+              focalOffsetMm: dz,
+              passes: 3,
+            });
+            expect(Number.isFinite(sim.spotRadiusMm)).toBe(true);
+            expect(sim.spotRadiusMm).toBeGreaterThan(0);
+            expect(Number.isFinite(sim.actualDepthMm)).toBe(true);
+          }
+        }
+      }
+
+      // Arrhenius kinetics monotonic in temperature (30C vs 60C)
+      const cool = computeEtchKinetics({
+        materialId: 'SILICON',
+        solutionId: 'HNO3_HF',
+        concentrationPercent: 40,
+        bathTempC: 25,
+        immersionSeconds: 120,
+      });
+      const hot = computeEtchKinetics({
+        materialId: 'SILICON',
+        solutionId: 'HNO3_HF',
+        concentrationPercent: 40,
+        bathTempC: 60,
+        immersionSeconds: 120,
+      });
+      expect(hot.etchRateUmPerMin).toBeGreaterThan(cool.etchRateUmPerMin);
+
+      // Explosive Peroxide + Acetone trap must emit CRITICAL alert
+      const sds = evaluateChemicalSafety(
+        { water: 0, hcl: 0, hno3: 0, h2o2: 30, hfBoe: 0, acetone: 30, ipa: 0, photoresist: 0 },
+        { glovesChemical: true, gogglesSplash: true, fumeHoodActive: true, calciumGluconateReady: true }
+      );
+      expect(sds.overallRisk).toBe('CRITICAL');
+      expect(sds.isSafeToOperate).toBe(false);
+      expect(sds.alerts.length).toBeGreaterThan(0);
+    });
+
+    it('S6-4: 1,000 repeated shared 3D lookups + 200 instanced transforms + clean GPU dispose', () => {
+      disposeSharedThreeResources();
+      for (let i = 0; i < 1000; i++) {
+        getSharedBoxGeometry(0.1, 0.2, 0.3);
+        getSharedStandardMaterial('stress-mat', { color: '#94a3b8' });
+      }
+      expect(getSharedResourceStats()).toEqual({ geometries: 1, materials: 1 });
+
+      const mesh = new THREE.InstancedMesh(
+        getSharedBoxGeometry(0.1, 0.2, 0.3),
+        getSharedStandardMaterial('stress-mat', { color: '#94a3b8' }),
+        200
+      );
+      const transforms = Array.from({ length: 200 }, (_, i) => ({
+        position: [i * 0.5, 1, -i * 0.25] as [number, number, number],
+        rotation: [0, i * 0.1, 0] as [number, number, number],
+      }));
+      setInstanceTransforms(mesh, transforms);
+      expect(mesh.boundingSphere).not.toBeNull();
+      mesh.dispose();
+
+      disposeSharedThreeResources();
+      expect(getSharedResourceStats()).toEqual({ geometries: 0, materials: 0 });
     });
   });
 }

@@ -1,8 +1,10 @@
 import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { AlertTriangle, BookOpen, LayoutGrid, ListOrdered, Power } from 'lucide-react';
+import { AlertTriangle, BookOpen, LayoutGrid, ListOrdered, Power, Wrench } from 'lucide-react';
 import { useLabStore, MachineId } from '../../../store/useLabStore';
 import { STATIONS } from '../../../data/labConfig';
+import { isLaserMachineId } from '../../../data/calibrationProfiles';
+import { useActiveMachineCalibration } from './hooks/useMachineTelemetry';
 
 interface MachineStatusBarProps {
   stationId: MachineId;
@@ -41,6 +43,7 @@ export const MachineStatusBar: React.FC<MachineStatusBarProps> = ({
     isKnowledgePanelCollapsed,
     toggleMachinePower,
     toggleKnowledgePanelCollapsed,
+    setCalibrationModalOpen,
   } = useLabStore(
     useShallow((s) => ({
       isPowered: stationId in STATIONS ? Boolean(s.machinePower[stationId]) : true,
@@ -48,8 +51,11 @@ export const MachineStatusBar: React.FC<MachineStatusBarProps> = ({
       isKnowledgePanelCollapsed: s.isKnowledgePanelCollapsed,
       toggleMachinePower: s.toggleMachinePower,
       toggleKnowledgePanelCollapsed: s.toggleKnowledgePanelCollapsed,
+      setCalibrationModalOpen: s.setCalibrationModalOpen,
     }))
   );
+  const activeCal = useActiveMachineCalibration(stationId);
+  const isLaser = isLaserMachineId(stationId);
 
   const powerButtonTitle =
     stationId === 'SENSOR_STATION'
@@ -92,6 +98,19 @@ export const MachineStatusBar: React.FC<MachineStatusBarProps> = ({
 
         <div className="flex items-center space-x-2">
           {extraStatusContent}
+
+          {isLaser && (
+            <button
+              onClick={() => setCalibrationModalOpen(true)}
+              className="flex items-center space-x-1 px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-mono font-semibold transition-all active:scale-95"
+              title={`Hiệu chuẩn máy thật: ${activeCal.name}`}
+            >
+              <Wrench className="w-3 h-3" />
+              <span className="hidden md:inline">
+                Hiệu chuẩn ({(activeCal.powerEfficiencyFactor * 100).toFixed(0)}%)
+              </span>
+            </button>
+          )}
 
           {dockViewMode && onChangeDockViewMode && (
             <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-700 text-xs">

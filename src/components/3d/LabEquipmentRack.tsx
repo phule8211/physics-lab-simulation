@@ -1,12 +1,19 @@
 import React from 'react';
 import { Html } from '@react-three/drei';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { SECOND_FLOOR_STATIONS } from '../../data/staircaseConfig';
 import { TestTubes, Pipette, FlaskConical, Sparkles } from 'lucide-react';
 
 export function LabEquipmentRack() {
   const rackConfig = SECOND_FLOOR_STATIONS.EQUIPMENT_RACK;
-  const { openEquipmentModal, isEquipmentModalOpen, collectedEquipment } = useLabStore();
+  const { openEquipmentModal, isEquipmentModalOpen, collectedEquipment } = useLabStore(
+    useShallow((s) => ({
+      openEquipmentModal: s.openEquipmentModal,
+      isEquipmentModalOpen: s.isEquipmentModalOpen,
+      collectedEquipment: s.collectedEquipment,
+    }))
+  );
 
   return (
     <group

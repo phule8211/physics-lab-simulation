@@ -4,6 +4,13 @@ import { useFrame } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import { MEZZANINE_CONFIG, STAIRCASE_GEOMETRY } from '../../data/staircaseConfig';
 import { useLabStore } from '../../store/useLabStore';
+import {
+  getSharedBoxGeometry,
+  getSharedCylinderGeometry,
+  getSharedSphereGeometry,
+  getSharedStandardMaterial,
+  getSharedTorusGeometry,
+} from './utils/sharedThreeResources';
 
 /**
  * Procedural Wrought Iron Scrollwork Bracket
@@ -16,37 +23,37 @@ function OrnateStepBracket({
   position: [number, number, number];
   rotation?: [number, number, number];
 }) {
+  const plateGeo = useMemo(() => getSharedBoxGeometry(0.04, 0.02, 0.24), []);
+  const armGeo = useMemo(() => getSharedBoxGeometry(0.03, 0.16, 0.03), []);
+  const cScrollGeo = useMemo(() => getSharedTorusGeometry(0.045, 0.008, 10, 20, Math.PI * 1.5), []);
+  const sScrollGeo = useMemo(() => getSharedTorusGeometry(0.038, 0.008, 10, 20, Math.PI * 1.4), []);
+  const rosetteGeo = useMemo(() => getSharedSphereGeometry(0.014, 10, 10), []);
+
+  const ironMat = useMemo(
+    () => getSharedStandardMaterial('stair-iron-dark', { color: '#18181b', metalness: 0.88, roughness: 0.35 }),
+    []
+  );
+  const studMat = useMemo(
+    () => getSharedStandardMaterial('stair-iron-stud', { color: '#27272a', metalness: 0.92, roughness: 0.3 }),
+    []
+  );
+
   return (
     <group position={position} rotation={rotation || [0, 0, 0]}>
       {/* Horizontal mounting plate under tread */}
-      <mesh position={[0, -0.015, 0]}>
-        <boxGeometry args={[0.04, 0.02, 0.24]} />
-        <meshStandardMaterial color="#18181b" metalness={0.88} roughness={0.35} />
-      </mesh>
+      <mesh position={[0, -0.015, 0]} geometry={plateGeo} material={ironMat} />
 
       {/* Main diagonal structural bracket arm */}
-      <mesh position={[0, -0.08, -0.03]} rotation={[0.65, 0, 0]}>
-        <boxGeometry args={[0.03, 0.16, 0.03]} />
-        <meshStandardMaterial color="#18181b" metalness={0.88} roughness={0.35} />
-      </mesh>
+      <mesh position={[0, -0.08, -0.03]} rotation={[0.65, 0, 0]} geometry={armGeo} material={ironMat} />
 
       {/* Ornate Wrought-Iron Spiral C-Scroll (Front loop) */}
-      <mesh position={[0, -0.05, 0.06]} rotation={[0, Math.PI / 2, 0]}>
-        <torusGeometry args={[0.045, 0.008, 12, 24, Math.PI * 1.5]} />
-        <meshStandardMaterial color="#18181b" metalness={0.88} roughness={0.35} />
-      </mesh>
+      <mesh position={[0, -0.05, 0.06]} rotation={[0, Math.PI / 2, 0]} geometry={cScrollGeo} material={ironMat} />
 
       {/* Ornate Wrought-Iron Spiral S-Scroll (Back loop) */}
-      <mesh position={[0, -0.11, -0.06]} rotation={[0, Math.PI / 2, Math.PI]}>
-        <torusGeometry args={[0.038, 0.008, 12, 24, Math.PI * 1.4]} />
-        <meshStandardMaterial color="#18181b" metalness={0.88} roughness={0.35} />
-      </mesh>
+      <mesh position={[0, -0.11, -0.06]} rotation={[0, Math.PI / 2, Math.PI]} geometry={sScrollGeo} material={ironMat} />
 
       {/* Central decorative cast iron rosette / stud */}
-      <mesh position={[0, -0.08, 0]}>
-        <sphereGeometry args={[0.014, 12, 12]} />
-        <meshStandardMaterial color="#27272a" metalness={0.92} roughness={0.3} />
-      </mesh>
+      <mesh position={[0, -0.08, 0]} geometry={rosetteGeo} material={studMat} />
     </group>
   );
 }
@@ -61,35 +68,38 @@ function OrnateBaluster({
   position: [number, number, number];
   height?: number;
 }) {
+  const rodGeo = useMemo(() => getSharedCylinderGeometry(0.009, 0.009, height, 10), [height]);
+  const shoeGeo = useMemo(() => getSharedCylinderGeometry(0.018, 0.022, 0.03, 10), []);
+  const sleeveGeo = useMemo(() => getSharedSphereGeometry(0.02, 12, 12), []);
+  const ringGeo = useMemo(() => getSharedCylinderGeometry(0.016, 0.016, 0.01, 10), []);
+
+  const balusterMat = useMemo(
+    () => getSharedStandardMaterial('stair-baluster-iron', { color: '#18181b', metalness: 0.85, roughness: 0.3 }),
+    []
+  );
+  const sleeveMat = useMemo(
+    () => getSharedStandardMaterial('stair-sleeve-iron', { color: '#27272a', metalness: 0.92, roughness: 0.25 }),
+    []
+  );
+  const brassMat = useMemo(
+    () => getSharedStandardMaterial('stair-brass-accent', { color: '#fbbf24', metalness: 0.8, roughness: 0.3 }),
+    []
+  );
+
   return (
     <group position={position}>
       {/* Main vertical rod */}
-      <mesh position={[0, height / 2, 0]}>
-        <cylinderGeometry args={[0.009, 0.009, height, 12]} />
-        <meshStandardMaterial color="#18181b" metalness={0.85} roughness={0.3} />
-      </mesh>
+      <mesh position={[0, height / 2, 0]} geometry={rodGeo} material={balusterMat} />
 
       {/* Bottom mounting shoe / rosette */}
-      <mesh position={[0, 0.015, 0]}>
-        <cylinderGeometry args={[0.018, 0.022, 0.03, 12]} />
-        <meshStandardMaterial color="#18181b" metalness={0.85} roughness={0.3} />
-      </mesh>
+      <mesh position={[0, 0.015, 0]} geometry={shoeGeo} material={balusterMat} />
 
       {/* Center decorative elongated oval spindle sleeve */}
-      <mesh position={[0, height * 0.52, 0]} scale={[1, 2.2, 1]}>
-        <sphereGeometry args={[0.02, 16, 16]} />
-        <meshStandardMaterial color="#27272a" metalness={0.92} roughness={0.25} />
-      </mesh>
+      <mesh position={[0, height * 0.52, 0]} scale={[1, 2.2, 1]} geometry={sleeveGeo} material={sleeveMat} />
 
       {/* Accent rings above and below sleeve */}
-      <mesh position={[0, height * 0.52 + 0.055, 0]}>
-        <cylinderGeometry args={[0.016, 0.016, 0.01, 12]} />
-        <meshStandardMaterial color="#fbbf24" metalness={0.8} roughness={0.3} />
-      </mesh>
-      <mesh position={[0, height * 0.52 - 0.055, 0]}>
-        <cylinderGeometry args={[0.016, 0.016, 0.01, 12]} />
-        <meshStandardMaterial color="#fbbf24" metalness={0.8} roughness={0.3} />
-      </mesh>
+      <mesh position={[0, height * 0.52 + 0.055, 0]} geometry={ringGeo} material={brassMat} />
+      <mesh position={[0, height * 0.52 - 0.055, 0]} geometry={ringGeo} material={brassMat} />
     </group>
   );
 }
@@ -104,28 +114,34 @@ function NewelPost({
   position: [number, number, number];
   height?: number;
 }) {
+  const plinthGeo = useMemo(() => getSharedBoxGeometry(0.16, 0.24, 0.16), []);
+  const shaftGeo = useMemo(() => getSharedBoxGeometry(0.11, height - 0.24, 0.11), [height]);
+  const capGeo = useMemo(() => getSharedBoxGeometry(0.18, 0.06, 0.18), []);
+  const finialGeo = useMemo(() => getSharedSphereGeometry(0.045, 14, 14), []);
+
+  const postMat = useMemo(
+    () => getSharedStandardMaterial('stair-baluster-iron', { color: '#18181b', metalness: 0.85, roughness: 0.3 }),
+    []
+  );
+  const capMat = useMemo(
+    () => getSharedStandardMaterial('stair-newel-cap', { color: '#27272a', metalness: 0.9, roughness: 0.25 }),
+    []
+  );
+  const finialMat = useMemo(
+    () => getSharedStandardMaterial('stair-newel-finial', { color: '#fbbf24', metalness: 0.92, roughness: 0.18 }),
+    []
+  );
+
   return (
     <group position={position}>
       {/* Square base plinth */}
-      <mesh position={[0, 0.12, 0]}>
-        <boxGeometry args={[0.16, 0.24, 0.16]} />
-        <meshStandardMaterial color="#18181b" metalness={0.85} roughness={0.3} />
-      </mesh>
+      <mesh position={[0, 0.12, 0]} geometry={plinthGeo} material={postMat} />
       {/* Main post shaft */}
-      <mesh position={[0, height / 2, 0]}>
-        <boxGeometry args={[0.11, height - 0.24, 0.11]} />
-        <meshStandardMaterial color="#18181b" metalness={0.85} roughness={0.3} />
-      </mesh>
+      <mesh position={[0, height / 2, 0]} geometry={shaftGeo} material={postMat} />
       {/* Post capital cap */}
-      <mesh position={[0, height, 0]}>
-        <boxGeometry args={[0.18, 0.06, 0.18]} />
-        <meshStandardMaterial color="#27272a" metalness={0.9} roughness={0.25} />
-      </mesh>
+      <mesh position={[0, height, 0]} geometry={capGeo} material={capMat} />
       {/* Brass finial sphere on top */}
-      <mesh position={[0, height + 0.07, 0]}>
-        <sphereGeometry args={[0.045, 16, 16]} />
-        <meshStandardMaterial color="#fbbf24" metalness={0.92} roughness={0.18} />
-      </mesh>
+      <mesh position={[0, height + 0.07, 0]} geometry={finialGeo} material={finialMat} />
     </group>
   );
 }

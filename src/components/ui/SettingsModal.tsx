@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLabStore } from '../../store/useLabStore';
-import { GraphicsQuality, TargetFps } from '../../types/lab';
+import { GraphicsQuality, LabWorkspaceMode, TargetFps } from '../../types/lab';
 import { livePerformanceMetrics } from '../3d/PerformanceTracker';
 import {
   Settings,
@@ -16,11 +16,16 @@ import {
   BatteryCharging,
   Flame,
   Monitor,
+  Wrench,
+  BookOpen,
+  Gamepad2,
 } from 'lucide-react';
 
 export function SettingsModal() {
   const isSettingsModalOpen = useLabStore((s) => s.isSettingsModalOpen);
   const closeSettingsModal = useLabStore((s) => s.closeSettingsModal);
+  const appMode = useLabStore((s) => s.appMode);
+  const setAppMode = useLabStore((s) => s.setAppMode);
   const graphicsQuality = useLabStore((s) => s.graphicsQuality);
   const setGraphicsQuality = useLabStore((s) => s.setGraphicsQuality);
   const targetFps = useLabStore((s) => s.targetFps);
@@ -187,6 +192,86 @@ export function SettingsModal() {
 
         {/* Scrollable Body */}
         <div className="overflow-y-auto py-4 space-y-6 flex-grow pr-1">
+          {/* SECTION 0: CHẾ ĐỘ LÀM VIỆC (ENGINEERING / TRAINING SOP / SANDBOX 3D) */}
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center space-x-2">
+                <Layers className="w-4 h-4 text-cyan-400" />
+                <span>Chế Độ Làm Việc (Workspace Mode)</span>
+              </label>
+              <span className="text-[11px] font-mono text-cyan-400 font-semibold uppercase">
+                {appMode}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {(
+                [
+                  {
+                    id: 'engineering' as LabWorkspaceMode,
+                    name: 'Engineering Direct',
+                    badge: 'Kỹ thuật • Orbit CAD',
+                    icon: Wrench,
+                    color: 'text-cyan-400',
+                    activeClass: 'bg-cyan-500/10 border-cyan-500 shadow-lg',
+                    desc: 'Ẩn Doraemon & CatHands, dùng Quick Station Bar 1-click và Orbit/Inspect Camera không khóa chuột.',
+                  },
+                  {
+                    id: 'training_sop' as LabWorkspaceMode,
+                    name: 'Training / SOP',
+                    badge: 'Quy trình hướng dẫn',
+                    icon: BookOpen,
+                    color: 'text-emerald-400',
+                    activeClass: 'bg-emerald-500/10 border-emerald-500 shadow-lg',
+                    desc: 'Giữ stepper hướng dẫn từng bước tại mỗi trạm và quy chuẩn vận hành an toàn phòng lab.',
+                  },
+                  {
+                    id: 'sandbox' as LabWorkspaceMode,
+                    name: 'Sandbox 3D',
+                    badge: 'Đi bộ WASD • Doraemon',
+                    icon: Gamepad2,
+                    color: 'text-violet-400',
+                    activeClass: 'bg-violet-500/10 border-violet-500 shadow-lg',
+                    desc: 'Trải nghiệm đi bộ FPS góc nhìn thứ nhất/thứ ba với Doraemon 3D, leo cầu thang 2 tầng.',
+                  },
+                ]
+              ).map((m) => {
+                const Icon = m.icon;
+                const isSelected = appMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setAppMode(m.id)}
+                    className={`relative p-3.5 rounded-2xl border text-left transition-all duration-200 flex flex-col justify-between ${
+                      isSelected
+                        ? m.activeClass
+                        : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/60'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <div className={`p-2 rounded-xl bg-slate-900/90 border border-slate-800 ${m.color}`}>
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        {isSelected && (
+                          <div className="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shadow-md">
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          </div>
+                        )}
+                      </div>
+                      <h4 className="text-sm font-bold text-white mt-2">{m.name}</h4>
+                      <span className={`inline-block text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md mt-1 bg-slate-900 border border-slate-800 ${m.color}`}>
+                        {m.badge}
+                      </span>
+                      <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">{m.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* SECTION 1: 3 MỨC TÙY CHỌN ĐỒ HỌA */}
           <div>
             <div className="flex items-center justify-between mb-3">

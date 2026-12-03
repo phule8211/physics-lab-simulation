@@ -169,6 +169,27 @@ export function OperatorHandsHUD() {
     []
   );
 
+  // Dispose procedural textures, curves, and materials cleanly on unmount
+  useEffect(() => {
+    return () => {
+      esdTexture.dispose();
+      coiledCordGeometry.dispose();
+      esdMaterial.dispose();
+      kevlarMaterial.dispose();
+      thermalPadMaterial.dispose();
+      cuffMaterial.dispose();
+      metallicAccentMaterial.dispose();
+    };
+  }, [
+    esdTexture,
+    coiledCordGeometry,
+    esdMaterial,
+    kevlarMaterial,
+    thermalPadMaterial,
+    cuffMaterial,
+    metallicAccentMaterial,
+  ]);
+
   // Per-frame camera tracking & procedural animations
   useFrame((state, delta) => {
     if (!rootRef.current || !leftArmRef.current || !rightArmRef.current) return;

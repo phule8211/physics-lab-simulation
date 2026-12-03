@@ -1,8 +1,10 @@
 import type { StateCreator } from 'zustand';
 import type {
   AppMode,
+  EngineeringCameraTarget,
   GraphicsQuality,
   InfoTab,
+  LabWorkspaceMode,
   MachineId,
   OperatorPPE,
   StationId,
@@ -17,6 +19,7 @@ import {
   HeldItemType,
   INITIAL_OPERATOR_PPE,
   createActionToast,
+  getInitialAppMode,
   getInitialGraphicsQuality,
   getInitialTargetFps,
 } from '../initialState';
@@ -26,6 +29,13 @@ import {
  * UI tabs, open modal states, HUD/dock toggles, graphics quality, and toast notifications.
  */
 export interface PlayerAndUiSlice {
+  // Workspace Mode ('engineering' | 'training_sop' | 'sandbox')
+  appMode: LabWorkspaceMode;
+  setAppMode: (appMode: LabWorkspaceMode) => void;
+  engineeringCameraTarget: EngineeringCameraTarget | null;
+  setEngineeringCameraTarget: (target: EngineeringCameraTarget | null) => void;
+  jumpToEngineeringOverview: () => void;
+
   // Navigation & Core State
   mode: AppMode;
   hoveredStationId: StationId | null;
@@ -90,6 +100,15 @@ export interface PlayerAndUiSlice {
 
   isRationaleModalOpen: boolean;
   setRationaleModalOpen: (open: boolean) => void;
+
+  isMaterialManagerOpen: boolean;
+  setMaterialManagerOpen: (open: boolean) => void;
+
+  isCalibrationModalOpen: boolean;
+  setCalibrationModalOpen: (open: boolean) => void;
+
+  isTestGridModalOpen: boolean;
+  setTestGridModalOpen: (open: boolean) => void;
 
   isStatsVisible: boolean;
   toggleStats: () => void;
@@ -189,6 +208,10 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   set,
   get
 ) => ({
+  // Workspace Mode
+  appMode: getInitialAppMode(),
+  engineeringCameraTarget: null,
+
   // Navigation & Core State
   mode: 'WALKING',
   hoveredStationId: null,
@@ -223,6 +246,9 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   isDesignModalOpen: false,
   isSpecimenModalOpen: false,
   isRationaleModalOpen: false,
+  isMaterialManagerOpen: false,
+  isCalibrationModalOpen: false,
+  isTestGridModalOpen: false,
   isStatsVisible: false,
   isHelpModalOpen: false,
   graphicsQuality: getInitialGraphicsQuality(),
@@ -261,6 +287,14 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
 
   clearTeleportTarget: () => set({ teleportTarget: null }),
 
+  setTestGridModalOpen: (open) => {
+    sound.playClick();
+    if (open) {
+      exitPointerLockSafe();
+    }
+    set({ isTestGridModalOpen: open });
+  },
+
   toggleThirdPersonView: () => {
     sound.playClick();
     const next = !get().isThirdPersonView;
@@ -277,7 +311,9 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
 
   dismissMachineDock: () => {
     set({ isMachineDockDismissed: true });
-    requestCanvasPointerLockSafe();
+    if (get().appMode === 'sandbox') {
+      requestCanvasPointerLockSafe();
+    }
   },
 
   showMachineDock: () => set({ isMachineDockDismissed: false }),
@@ -506,7 +542,9 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
       isWorkbenchModalOpen: false,
       selectedWorkbenchId: null,
     });
-    requestCanvasPointerLockSafe();
+    if (get().appMode === 'sandbox') {
+      requestCanvasPointerLockSafe();
+    }
   },
 
   openLandingPage: () => {
@@ -518,7 +556,9 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   closeLandingPage: () => {
     sound.playRelayClick();
     set({ isLandingPageOpen: false });
-    requestCanvasPointerLockSafe();
+    if (get().appMode === 'sandbox') {
+      requestCanvasPointerLockSafe();
+    }
   },
 
   closeActiveLabUI: () => {
@@ -527,6 +567,9 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
 
     const isAnyModalOpen =
       s.isRationaleModalOpen ||
+      s.isMaterialManagerOpen ||
+      s.isCalibrationModalOpen ||
+      s.isTestGridModalOpen ||
       s.isNpcDialogOpen ||
       s.isChemicalModalOpen ||
       s.isEquipmentModalOpen ||
@@ -542,6 +585,9 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
       sound.playClick();
       set({
         isRationaleModalOpen: false,
+        isMaterialManagerOpen: false,
+        isCalibrationModalOpen: false,
+        isTestGridModalOpen: false,
         isNpcDialogOpen: false,
         npcCurrentTopic: null,
         isChemicalModalOpen: false,
@@ -565,7 +611,7 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
       sound.playWhoosh();
       sound.stopLaserHum();
       set({
-        mode: 'TRANSITIONING',
+        mode: s.appMode === 'sandbox' ? 'TRANSITIONING' : 'WALKING',
         activeStationId: null,
         isCuttingJob: false,
         isXRayMode: false,
@@ -578,7 +624,7 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
 
     s.dismissMachineDock();
 
-    if (hasClosed) {
+    if (hasClosed && s.appMode === 'sandbox') {
       requestCanvasPointerLockSafe();
     }
 
@@ -599,6 +645,63 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
 
   setPointerLocked: (locked) => set({ isPointerLocked: locked }),
 
+  setAppMode: (appMode) => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        localStorage.setItem('phanulab_app_mode', appMode);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    sound.playClick();
+    if (appMode !== 'sandbox') {
+      exitPointerLockSafe();
+      set((state) => ({
+        appMode,
+        isThirdPersonView: false,
+        isSopHudOpen: appMode === 'training_sop' ? true : state.isSopHudOpen,
+        hoveredStationId: null,
+        hoveredDistance: null,
+        nearbyStations: [],
+        isMachineDockDismissed: false,
+        engineeringCameraTarget:
+          state.activeStationId === null
+            ? { position: [0, 5.4, 10.6], lookAt: [0, 1.0, -2.5], stationKey: 'overview' }
+            : null,
+      }));
+    } else {
+      set({
+        appMode,
+        engineeringCameraTarget: null,
+        isMachineDockDismissed: false,
+      });
+    }
+  },
+
+  setEngineeringCameraTarget: (target) => set({ engineeringCameraTarget: target }),
+
+  jumpToEngineeringOverview: () => {
+    sound.playWhoosh();
+    sound.stopLaserHum();
+    exitPointerLockSafe();
+    set({
+      activeStationId: null,
+      mode: 'WALKING',
+      isCuttingJob: false,
+      isXRayMode: false,
+      hoveredComponentId: null,
+      hoveredStationId: null,
+      hoveredDistance: null,
+      isKnowledgePanelCollapsed: true,
+      engineeringCameraTarget: {
+        position: [0, 5.4, 10.6],
+        lookAt: [0, 1.0, -2.5],
+        stationKey: 'overview',
+      },
+    });
+  },
+
   enterInspection: (id) => {
     exitPointerLockSafe();
     sound.playWhoosh();
@@ -612,8 +715,10 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
     set({
       mode: 'TRANSITIONING',
       activeStationId: id,
+      engineeringCameraTarget: null,
       activeTab: 'PHYSICS_PRINCIPLE',
       isCuttingJob: false,
+      isMachineDockDismissed: false,
       isKnowledgePanelCollapsed: true,
     });
   },
@@ -621,10 +726,18 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   exitInspection: () => {
     sound.playWhoosh();
     sound.stopLaserHum();
+    const isSandbox = get().appMode === 'sandbox';
 
     set({
-      mode: 'TRANSITIONING',
+      mode: isSandbox ? 'TRANSITIONING' : 'WALKING',
       activeStationId: null,
+      engineeringCameraTarget: isSandbox
+        ? null
+        : {
+            position: [0, 5.4, 10.6],
+            lookAt: [0, 1.0, -2.5],
+            stationKey: 'overview',
+          },
       isCuttingJob: false,
       isDesignModalOpen: false,
       isXRayMode: false,
@@ -683,4 +796,22 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   },
 
   setRationaleModalOpen: (open) => set({ isRationaleModalOpen: open }),
+
+  setMaterialManagerOpen: (open) => {
+    if (open) {
+      sound.stopLaserHum();
+      exitPointerLockSafe();
+    }
+    sound.playClick();
+    set({ isMaterialManagerOpen: open });
+  },
+
+  setCalibrationModalOpen: (open) => {
+    if (open) {
+      sound.stopLaserHum();
+      exitPointerLockSafe();
+    }
+    sound.playClick();
+    set({ isCalibrationModalOpen: open });
+  },
 });

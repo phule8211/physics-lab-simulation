@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore, HeldItemType } from '../../../store/useLabStore';
 import { useKeyboardControls } from '../../../hooks/useKeyboardControls';
 
@@ -783,7 +784,15 @@ function FullBodyHuman({ bodyRef, walkCycle, isMoving }: FullBodyHumanProps) {
 
 export function FirstPersonCatHands() {
   const { camera } = useThree();
-  const { mode, heldItem, selectedMaterial, setHeldItem } = useLabStore();
+  const { appMode, mode, heldItem, selectedMaterial, setHeldItem } = useLabStore(
+    useShallow((s) => ({
+      appMode: s.appMode,
+      mode: s.mode,
+      heldItem: s.heldItem,
+      selectedMaterial: s.selectedMaterial,
+      setHeldItem: s.setHeldItem,
+    }))
+  );
   const keys = useKeyboardControls();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -799,11 +808,14 @@ export function FirstPersonCatHands() {
   const idleTime = useRef(0);
   const tapAnim = useRef(0); // 0 (idle) to 1 (full reach / inspect)
 
-  // Listen to mouse click & keyboard hotkeys for smooth manipulation
+  // Listen to mouse click & keyboard hotkeys for smooth manipulation (Sandbox mode only)
   React.useEffect(() => {
+    if (appMode !== 'sandbox') return;
+
     const handleMouseDown = (e: MouseEvent) => {
       // Left click triggers reach / inspection action
-      if (e.button === 0 && useLabStore.getState().mode === 'WALKING') {
+      const st = useLabStore.getState();
+      if (e.button === 0 && st.appMode === 'sandbox' && st.mode === 'WALKING') {
         tapAnim.current = 1.0;
       }
     };
@@ -815,7 +827,7 @@ export function FirstPersonCatHands() {
       }
 
       const store = useLabStore.getState();
-      if (store.mode !== 'WALKING') return;
+      if (store.appMode !== 'sandbox' || store.mode !== 'WALKING') return;
 
       // 1. Interaction Tap Reaction (E, F, O, C, G, Space)
       if (['KeyE', 'KeyF', 'KeyO', 'KeyC', 'KeyG', 'Space'].includes(e.code)) {
@@ -862,14 +874,14 @@ export function FirstPersonCatHands() {
       window.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [appMode]);
 
   useFrame((_, delta) => {
     if (!groupRef.current) return;
     const dt = Math.min(delta, 0.1);
 
-    // Hide cat paws during machine inspection mode for full focus on machine anatomy
-    const isVisible = mode === 'WALKING';
+    // Hide cat paws outside sandbox walking mode
+    const isVisible = appMode === 'sandbox' && mode === 'WALKING';
     groupRef.current.visible = isVisible;
     if (!isVisible) return;
 

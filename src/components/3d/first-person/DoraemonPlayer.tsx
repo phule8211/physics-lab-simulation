@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore, HeldItemType, playerWorldState } from '../../../store/useLabStore';
 import { useKeyboardControls } from '../../../hooks/useKeyboardControls';
 
@@ -712,11 +713,20 @@ export function DoraemonPlayer() {
   const firstPersonGroupRef = useRef<THREE.Group>(null);
 
   const {
+    appMode,
     mode,
     heldItem,
     selectedMaterial,
     isThirdPersonView,
-  } = useLabStore();
+  } = useLabStore(
+    useShallow((s) => ({
+      appMode: s.appMode,
+      mode: s.mode,
+      heldItem: s.heldItem,
+      selectedMaterial: s.selectedMaterial,
+      isThirdPersonView: s.isThirdPersonView,
+    }))
+  );
 
   const walkCycle = useRef(0);
   const idleTime = useRef(0);
@@ -726,8 +736,10 @@ export function DoraemonPlayer() {
   const tapAnim = useRef(0);
   const prevTapTrigger = useRef(playerWorldState.handTapTrigger);
 
-  // Mouse click & KeyE tap animation on first-person paws / hands
+  // Mouse click & KeyE tap animation on first-person paws / hands (Sandbox mode only)
   useEffect(() => {
+    if (appMode !== 'sandbox') return;
+
     const handleMouseDown = (e: MouseEvent) => {
       if (e.button === 0) {
         tapAnim.current = 1.0;
@@ -746,11 +758,11 @@ export function DoraemonPlayer() {
       window.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [appMode]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
-    const isVisible = mode === 'WALKING';
+    const isVisible = appMode === 'sandbox' && mode === 'WALKING';
 
     // Update walking cycle
     const isMoving =
@@ -810,7 +822,7 @@ export function DoraemonPlayer() {
     }
   });
 
-  const isVisible = mode === 'WALKING';
+  const isVisible = appMode === 'sandbox' && mode === 'WALKING';
   const isMoving =
     keys.current.forward ||
     keys.current.backward ||

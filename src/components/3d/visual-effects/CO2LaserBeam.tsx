@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useLabStore } from '../../../store/useLabStore';
-import { MATERIALS_CATALOG } from '../../../data/materialsConfig';
+import { resolveMaterialItem } from '../../../data/materialsConfig';
 import { CuttingSparks } from './CuttingSparks';
 
 interface CO2BeamProps {
@@ -15,9 +15,10 @@ export function CO2LaserBeam({ gantryZ, carriageX, bedY = 0.84 }: CO2BeamProps) 
   const isRunning = useLabStore((state) => state.isMachineRunning);
   const isLidOpen = useLabStore((state) => state.isLidOpen);
   const selectedMaterial = useLabStore((state) => state.selectedMaterial);
+  const customMaterials = useLabStore((state) => state.customMaterials);
   const plasmaMesh = useRef<THREE.Mesh>(null);
 
-  const matInteraction = MATERIALS_CATALOG[selectedMaterial]?.interactions.CO2_LASER;
+  const matInteraction = resolveMaterialItem(selectedMaterial, customMaterials).interactions.CO2_LASER;
   const sparkColor = matInteraction?.sparkColor || '#fbbf24';
   const isBlocked = matInteraction?.status === 'BLOCKED_REFLECTIVE';
   const isIneffective = matInteraction?.status === 'INEFFECTIVE';

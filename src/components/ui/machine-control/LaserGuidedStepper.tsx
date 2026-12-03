@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 import { useLabStore } from '../../../store/useLabStore';
-import { MATERIALS_CATALOG } from '../../../data/materialsConfig';
+import { resolveMaterialItem } from '../../../data/materialsConfig';
 import { useDesignBoundingBox } from './hooks/useMachineTelemetry';
 
 interface LaserGuidedStepperProps {
@@ -11,10 +11,12 @@ interface LaserGuidedStepperProps {
 
 const Step1Desc: React.FC = React.memo(() => {
   const selectedMaterial = useLabStore((s) => s.selectedMaterial);
+  const customMaterials = useLabStore((s) => s.customMaterials);
   const processMode = useLabStore((s) => s.processMode);
+  const matName = resolveMaterialItem(selectedMaterial, customMaterials).name;
   return (
     <>
-      {MATERIALS_CATALOG[selectedMaterial]?.name.split(' ')[0]} •{' '}
+      {matName.split(' ')[0]} •{' '}
       {processMode === 'CUT' ? 'Cắt' : 'Khắc'}
     </>
   );

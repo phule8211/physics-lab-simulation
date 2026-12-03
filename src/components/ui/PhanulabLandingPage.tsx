@@ -1,5 +1,6 @@
 import React from 'react';
-import { useLabStore } from '../../store/useLabStore';
+import { useShallow } from 'zustand/react/shallow';
+import { LabWorkspaceMode, useLabStore } from '../../store/useLabStore';
 import {
   Sparkles,
   Zap,
@@ -10,11 +11,55 @@ import {
   Award,
   Eye,
   X,
+  Wrench,
+  BookOpen,
+  Gamepad2,
+  Check,
 } from 'lucide-react';
 
+const WORKSPACE_MODES: {
+  id: LabWorkspaceMode;
+  title: string;
+  badge: string;
+  desc: string;
+  icon: React.ComponentType<{ className?: string }>;
+  accent: string;
+}[] = [
+  {
+    id: 'engineering',
+    title: 'Engineering Direct Mode',
+    badge: 'Khuyên dùng • CAD/CAM',
+    desc: 'Làm việc trực tiếp như phần mềm kỹ thuật: Orbit Camera tự do không khóa chuột, Quick Station Bar 1-click, ẩn nhân vật hoạt hình.',
+    icon: Wrench,
+    accent: 'border-cyan-500/70 bg-cyan-500/10 text-cyan-300',
+  },
+  {
+    id: 'training_sop',
+    title: 'Training / SOP Mode',
+    badge: 'Hướng dẫn từng bước',
+    desc: 'Quy trình chuẩn vận hành máy & an toàn phòng sạch theo stepper hướng dẫn chi tiết.',
+    icon: BookOpen,
+    accent: 'border-emerald-500/70 bg-emerald-500/10 text-emerald-300',
+  },
+  {
+    id: 'sandbox',
+    title: 'Sandbox 3D (Doraemon)',
+    badge: 'Giới thiệu • Đi bộ FPS',
+    desc: 'Khám phá phòng lab góc nhìn thứ nhất WASD, leo cầu thang 2 tầng và nhân vật Doraemon 3D tương tác [E].',
+    icon: Gamepad2,
+    accent: 'border-violet-500/70 bg-violet-500/10 text-violet-300',
+  },
+];
+
 export function PhanulabLandingPage() {
-  const isLandingPageOpen = useLabStore((s) => s.isLandingPageOpen);
-  const closeLandingPage = useLabStore((s) => s.closeLandingPage);
+  const { isLandingPageOpen, closeLandingPage, appMode, setAppMode } = useLabStore(
+    useShallow((s) => ({
+      isLandingPageOpen: s.isLandingPageOpen,
+      closeLandingPage: s.closeLandingPage,
+      appMode: s.appMode,
+      setAppMode: s.setAppMode,
+    }))
+  );
 
   if (!isLandingPageOpen) return null;
 
@@ -149,13 +194,60 @@ export function PhanulabLandingPage() {
           </div>
         </div>
 
+        {/* Workspace Mode Selection Cards */}
+        <div className="space-y-2.5">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 text-center">
+            Chọn chế độ làm việc ngay khi vào phòng thí nghiệm
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {WORKSPACE_MODES.map((m) => {
+              const Icon = m.icon;
+              const selected = appMode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setAppMode(m.id)}
+                  className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 cursor-pointer ${
+                    selected
+                      ? `${m.accent} shadow-lg ring-1 ring-white/20`
+                      : 'bg-slate-950/60 border-slate-800 hover:border-slate-600 text-slate-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="text-xs font-bold text-white">{m.title}</span>
+                    </div>
+                    {selected && (
+                      <span className="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0">
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="inline-block w-fit text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700/80">
+                    {m.badge}
+                  </span>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">{m.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Bottom Action Section: CTA Button */}
         <div className="flex flex-col items-center gap-3 pt-2">
           <button
             onClick={closeLandingPage}
             className="w-full sm:w-auto min-w-[280px] px-8 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-sky-500 to-violet-600 hover:from-cyan-400 hover:via-sky-400 hover:to-violet-500 text-slate-950 font-black text-sm tracking-wide shadow-xl shadow-cyan-500/30 flex items-center justify-center space-x-3 transition-all transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer group"
           >
-            <span>BẮT ĐẦU KHÁM PHÁ PHÒNG THÍ NGHIỆM</span>
+            <span>
+              {appMode === 'engineering'
+                ? 'VÀO CHẾ ĐỘ KỸ THUẬT TRỰC TIẾP'
+                : appMode === 'training_sop'
+                  ? 'VÀO CHẾ ĐỘ ĐÀO TẠO SOP'
+                  : 'BẮT ĐẦU KHÁM PHÁ SANDBOX 3D'}
+            </span>
             <ArrowRight className="w-5 h-5 text-slate-950 group-hover:translate-x-1 transition-transform" />
           </button>
 

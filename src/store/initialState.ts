@@ -1,5 +1,6 @@
 import {
   GraphicsQuality,
+  LabWorkspaceMode,
   MachineId,
   OperatorPPE,
   TargetFps,
@@ -27,6 +28,11 @@ export interface ChemicalBeakerState {
   hno3: number;
   h2o2: number;
   water: number;
+  hfBoe?: number;
+  acetone?: number;
+  ipa?: number;
+  photoresist?: number;
+  pourHistory?: { reagent: 'WATER' | 'HCl' | 'HNO3' | 'H2O2' | 'HF_BOE' | 'ACETONE' | 'IPA' | 'PHOTORESIST'; amountMl: number; timestamp: number }[];
   capacity: number;
 }
 
@@ -72,6 +78,23 @@ export const createInitialEngravingDepthMap = (): Float32Array =>
 export const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 1.7, 0];
 export const DEFAULT_NPC_DUNG_POSITION: [number, number, number] = [-4.6, 3.06, 9.6];
 
+/**
+ * Resolves the initial workspace mode from localStorage (defaults to 'engineering').
+ */
+export const getInitialAppMode = (): LabWorkspaceMode => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = localStorage.getItem('phanulab_app_mode');
+      if (saved === 'engineering' || saved === 'training_sop' || saved === 'sandbox') {
+        return saved;
+      }
+    }
+  } catch {
+    // Ignore storage access errors in headless/restricted environments
+  }
+  return 'engineering';
+};
+
 export const INITIAL_OPERATOR_PPE: OperatorPPE = {
   gogglesWavelength: '10600nm',
   glovesESD: true,
@@ -84,7 +107,26 @@ export const INITIAL_CHEMICAL_BEAKER: ChemicalBeakerState = {
   hno3: 0,
   h2o2: 0,
   water: 0,
+  hfBoe: 0,
+  acetone: 0,
+  ipa: 0,
+  photoresist: 0,
+  pourHistory: [],
   capacity: 500,
+};
+
+export const INITIAL_CHEMICAL_SAFETY_PPE = {
+  glovesChemical: true,
+  gogglesSplash: true,
+  fumeHoodActive: true,
+  calciumGluconateReady: true,
+};
+
+export const INITIAL_SPRAY_PARAMETERS = {
+  pressureBar: 2.5,
+  nozzleDistanceCm: 20,
+  scanSpeedMmS: 100,
+  passes: 2,
 };
 
 export const INITIAL_COLLECTED_EQUIPMENT: CollectedEquipmentState = {
@@ -105,6 +147,8 @@ export const INITIAL_LASER_PARAMETERS = {
   laserPowerWatts: 45,
   scanSpeedMmS: 12,
   pulseFrequencyKhz: 10,
+  focalOffsetMm: 0,
+  passes: 1,
 } as const;
 
 export const INITIAL_SENSOR_TELEMETRY = {

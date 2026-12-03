@@ -2,6 +2,22 @@ import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
 import { GIANT_SHELF_CONFIG } from '../../data/staircaseConfig';
+import {
+  getSharedCylinderGeometry,
+  getSharedPlaneGeometry,
+  getSharedSphereGeometry,
+  getSharedStandardMaterial,
+  getSharedTorusGeometry,
+} from './utils/sharedThreeResources';
+
+const SHARED_CORK_MATERIAL = () =>
+  getSharedStandardMaterial('bottle-cork', { color: '#d97706', roughness: 0.7, metalness: 0.05 });
+const SHARED_LABEL_MATERIAL = () =>
+  getSharedStandardMaterial('bottle-label', { color: '#fef3c7', roughness: 0.6, metalness: 0.05 });
+const SHARED_WOOD_CRADLE_MAT = () =>
+  getSharedStandardMaterial('cradle-wood', { color: '#4e342e', roughness: 0.5 });
+const SHARED_CRADLE_CUSHION_MAT = () =>
+  getSharedStandardMaterial('cradle-cushion', { color: '#1e293b', roughness: 0.8 });
 
 /**
  * 2.5-Liter Round-Bottom Stoneware Bottle (Chai sành 2,5 lít đít tròn)
@@ -13,72 +29,50 @@ import { GIANT_SHELF_CONFIG } from '../../data/staircaseConfig';
  * - Vintage reagent laboratory label
  */
 function RoundBottomCeramicBottle({ position, labelText = 'REAGENT 2.5L', glazeColor = '#78350f' }: { position: [number, number, number]; labelText?: string; glazeColor?: string }) {
+  void labelText;
+  const bodyGeo = useMemo(() => getSharedSphereGeometry(0.088, 20, 20), []);
+  const shoulderGeo = useMemo(() => getSharedCylinderGeometry(0.038, 0.086, 0.09, 20), []);
+  const neckGeo = useMemo(() => getSharedCylinderGeometry(0.024, 0.028, 0.07, 16), []);
+  const lipGeo = useMemo(() => getSharedTorusGeometry(0.022, 0.007, 10, 18), []);
+  const corkGeo = useMemo(() => getSharedCylinderGeometry(0.016, 0.019, 0.03, 14), []);
+  const handleGeo = useMemo(() => getSharedTorusGeometry(0.032, 0.008, 10, 18, Math.PI * 1.3), []);
+  const labelGeo = useMemo(() => getSharedPlaneGeometry(0.085, 0.055), []);
+
+  const glazeMat = useMemo(
+    () =>
+      getSharedStandardMaterial(`bottle-glaze:${glazeColor}`, {
+        color: glazeColor,
+        roughness: 0.28,
+        metalness: 0.12,
+        envMapIntensity: 0.9,
+      }),
+    [glazeColor]
+  );
+  const corkMat = useMemo(() => SHARED_CORK_MATERIAL(), []);
+  const labelMat = useMemo(() => SHARED_LABEL_MATERIAL(), []);
+
   return (
     <group position={position}>
       {/* 1. Spherical Bulbous Round Bottom (Đít tròn 2.5 lít) */}
-      <mesh position={[0, 0.12, 0]} castShadow receiveShadow>
-        <sphereGeometry args={[0.088, 24, 24]} />
-        <meshStandardMaterial
-          color={glazeColor}
-          roughness={0.28}
-          metalness={0.12}
-          envMapIntensity={0.9}
-        />
-      </mesh>
+      <mesh position={[0, 0.12, 0]} geometry={bodyGeo} material={glazeMat} castShadow receiveShadow />
 
       {/* 2. Bottle Shoulder & Upper Taper */}
-      <mesh position={[0, 0.19, 0]} castShadow>
-        <cylinderGeometry args={[0.038, 0.086, 0.09, 24]} />
-        <meshStandardMaterial
-          color={glazeColor}
-          roughness={0.28}
-          metalness={0.12}
-          envMapIntensity={0.9}
-        />
-      </mesh>
+      <mesh position={[0, 0.19, 0]} geometry={shoulderGeo} material={glazeMat} castShadow />
 
       {/* 3. Cylindrical Neck */}
-      <mesh position={[0, 0.26, 0]} castShadow>
-        <cylinderGeometry args={[0.024, 0.028, 0.07, 20]} />
-        <meshStandardMaterial
-          color={glazeColor}
-          roughness={0.28}
-          metalness={0.12}
-          envMapIntensity={0.9}
-        />
-      </mesh>
+      <mesh position={[0, 0.26, 0]} geometry={neckGeo} material={glazeMat} castShadow />
 
       {/* 4. Rolled Stoneware Lip Ring */}
-      <mesh position={[0, 0.298, 0]}>
-        <torusGeometry args={[0.022, 0.007, 12, 20]} />
-        <meshStandardMaterial
-          color={glazeColor}
-          roughness={0.24}
-          metalness={0.15}
-        />
-      </mesh>
+      <mesh position={[0, 0.298, 0]} geometry={lipGeo} material={glazeMat} />
 
       {/* 5. Natural Cork Stopper (Nút bần) */}
-      <mesh position={[0, 0.315, 0]}>
-        <cylinderGeometry args={[0.016, 0.019, 0.03, 16]} />
-        <meshStandardMaterial color="#d97706" roughness={0.7} metalness={0.05} />
-      </mesh>
+      <mesh position={[0, 0.315, 0]} geometry={corkGeo} material={corkMat} />
 
       {/* 6. Stoneware Jug Loop Handle (Quai cầm sành) */}
-      <mesh position={[0.052, 0.22, 0]} rotation={[0, 0, -0.4]}>
-        <torusGeometry args={[0.032, 0.008, 12, 20, Math.PI * 1.3]} />
-        <meshStandardMaterial
-          color={glazeColor}
-          roughness={0.3}
-          metalness={0.1}
-        />
-      </mesh>
+      <mesh position={[0.052, 0.22, 0]} rotation={[0, 0, -0.4]} geometry={handleGeo} material={glazeMat} />
 
       {/* 7. Vintage Laboratory Paper Reagent Label on Belly */}
-      <mesh position={[0, 0.14, 0.086]} rotation={[0.2, 0, 0]}>
-        <planeGeometry args={[0.085, 0.055]} />
-        <meshStandardMaterial color="#fef3c7" roughness={0.6} metalness={0.05} />
-      </mesh>
+      <mesh position={[0, 0.14, 0.086]} rotation={[0.2, 0, 0]} geometry={labelGeo} material={labelMat} />
     </group>
   );
 }
@@ -88,18 +82,17 @@ function RoundBottomCeramicBottle({ position, labelText = 'REAGENT 2.5L', glazeC
  * Custom cradle slot on the shelf holding each round-bottom bottle safely upright
  */
 function BottleCradleSocket({ position }: { position: [number, number, number] }) {
+  const collarGeo = useMemo(() => getSharedCylinderGeometry(0.095, 0.102, 0.024, 20), []);
+  const cushionGeo = useMemo(() => getSharedTorusGeometry(0.082, 0.008, 10, 20), []);
+  const woodMat = useMemo(() => SHARED_WOOD_CRADLE_MAT(), []);
+  const cushionMat = useMemo(() => SHARED_CRADLE_CUSHION_MAT(), []);
+
   return (
     <group position={position}>
       {/* Outer circular wooden collar */}
-      <mesh position={[0, 0.012, 0]}>
-        <cylinderGeometry args={[0.095, 0.102, 0.024, 24]} />
-        <meshStandardMaterial color="#4e342e" roughness={0.5} />
-      </mesh>
+      <mesh position={[0, 0.012, 0]} geometry={collarGeo} material={woodMat} />
       {/* Soft dark cork / rubber inner cushion ring */}
-      <mesh position={[0, 0.02, 0]}>
-        <torusGeometry args={[0.082, 0.008, 12, 24]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.8} />
-      </mesh>
+      <mesh position={[0, 0.02, 0]} geometry={cushionGeo} material={cushionMat} />
     </group>
   );
 }

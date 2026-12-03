@@ -2,6 +2,7 @@ import React, { useRef, useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useKeyboardControls } from '../../hooks/useKeyboardControls';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore, playerWorldState } from '../../store/useLabStore';
 import { STATIONS } from '../../data/labConfig';
 import { resolveMovementWithCollisions } from './CollisionManager';
@@ -31,6 +32,7 @@ export function PlayerController() {
   const keys = useKeyboardControls();
 
   const {
+    appMode,
     mode,
     activeStationId,
     setHoveredStation,
@@ -52,7 +54,38 @@ export function PlayerController() {
     isWorkbenchModalOpen,
     isLandingPageOpen,
     isSettingsModalOpen,
-  } = useLabStore();
+    isMaterialManagerOpen,
+    isCalibrationModalOpen,
+    isTestGridModalOpen,
+  } = useLabStore(
+    useShallow((s) => ({
+      appMode: s.appMode,
+      mode: s.mode,
+      activeStationId: s.activeStationId,
+      setHoveredStation: s.setHoveredStation,
+      setPointerLocked: s.setPointerLocked,
+      enterInspection: s.enterInspection,
+      exitInspection: s.exitInspection,
+      setSavedPlayerPosition: s.setSavedPlayerPosition,
+      savedPlayerPosition: s.savedPlayerPosition,
+      setMode: s.setMode,
+      setCameraHeading: s.setCameraHeading,
+      setPlayerElevation: s.setPlayerElevation,
+      isDesignModalOpen: s.isDesignModalOpen,
+      isSpecimenModalOpen: s.isSpecimenModalOpen,
+      isHelpModalOpen: s.isHelpModalOpen,
+      isNpcDialogOpen: s.isNpcDialogOpen,
+      isChemicalModalOpen: s.isChemicalModalOpen,
+      isEquipmentModalOpen: s.isEquipmentModalOpen,
+      isSinkModalOpen: s.isSinkModalOpen,
+      isWorkbenchModalOpen: s.isWorkbenchModalOpen,
+      isLandingPageOpen: s.isLandingPageOpen,
+      isSettingsModalOpen: s.isSettingsModalOpen,
+      isMaterialManagerOpen: s.isMaterialManagerOpen,
+      isCalibrationModalOpen: s.isCalibrationModalOpen,
+      isTestGridModalOpen: s.isTestGridModalOpen,
+    }))
+  );
 
   const isAnyModalOpen =
     isLandingPageOpen ||
@@ -65,15 +98,18 @@ export function PlayerController() {
     isSinkModalOpen ||
     isWorkbenchModalOpen ||
     isSettingsModalOpen ||
+    isMaterialManagerOpen ||
+    isCalibrationModalOpen ||
+    isTestGridModalOpen ||
     activeStationId !== null ||
     mode === 'INSPECTING';
 
-  // Automatically release mouse pointer whenever any tab/modal is opened
+  // Automatically release mouse pointer whenever any tab/modal opens or when leaving sandbox mode
   useEffect(() => {
-    if (isAnyModalOpen && typeof document !== 'undefined' && document.pointerLockElement) {
+    if ((isAnyModalOpen || appMode !== 'sandbox') && typeof document !== 'undefined' && document.pointerLockElement) {
       document.exitPointerLock();
     }
-  }, [isAnyModalOpen]);
+  }, [isAnyModalOpen, appMode]);
 
   const velocity = useRef(new THREE.Vector3());
   const position = useRef(new THREE.Vector3(0, EYE_HEIGHT, 0));
@@ -93,6 +129,10 @@ export function PlayerController() {
   const orbitYaw = useRef(0);
   const orbitPitch = useRef(0.25);
   const orbitRadius = useRef(2.5);
+  const overviewYaw = useRef(0);
+  const overviewPitch = useRef(0.32);
+  const overviewRadius = useRef(13.8);
+  const overviewLookAt = useRef(new THREE.Vector3(0, 1.0, -2.5));
   const reticleOffset = useRef({ x: 0, y: 0 });
 
   // Universal hand interaction handler: works whether hands are free or holding an item
@@ -158,6 +198,7 @@ export function PlayerController() {
         store.isSettingsModalOpen;
 
       const requestLock = () => {
+        if (useLabStore.getState().appMode !== 'sandbox') return;
         try {
           gl.domElement.requestPointerLock();
         } catch {
@@ -187,9 +228,9 @@ export function PlayerController() {
         }
       }
 
-      // Movement keys (WASD, arrows, space): Stop inspection/machine dock and lock cursor to canvas
+      // Movement keys (WASD, arrows, space) ONLY control FPS walking in Sandbox mode
       const movementKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-      if (movementKeys.includes(e.code)) {
+      if (store.appMode === 'sandbox' && movementKeys.includes(e.code)) {
         if (currentMode === 'INSPECTING' || (currentMode === 'TRANSITIONING' && !store.activeStationId)) {
           exitInspection();
           store.dismissMachineDock();
@@ -205,7 +246,7 @@ export function PlayerController() {
 
       if (e.code === 'KeyE') {
         const hovered = store.hoveredStationId;
-        if (hovered && currentMode === 'WALKING') {
+        if (store.appMode === 'sandbox' && hovered && currentMode === 'WALKING') {
           executeInteraction(hovered);
         }
       } else if (e.code === 'KeyX') {
@@ -263,7 +304,9 @@ export function PlayerController() {
         if (document.pointerLockElement) document.exitPointerLock();
         enterInspection('COATING_STATION');
       } else if (e.code === 'Digit9') {
-        useLabStore.getState().toggleThirdPersonView();
+        if (store.appMode === 'sandbox') {
+          useLabStore.getState().toggleThirdPersonView();
+        }
       } else if (e.code === 'KeyP') {
         useLabStore.getState().toggleStats();
       } else if (e.code === 'KeyH') {
@@ -308,12 +351,16 @@ export function PlayerController() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [enterInspection, exitInspection, setSavedPlayerPosition]);
 
-  // Inspection Mouse Drag Orbit Events
+  // Inspection & Engineering Overview Mouse Drag Orbit Events (zero PointerLock required)
   useEffect(() => {
     const dom = gl.domElement;
 
     const onMouseDown = (e: MouseEvent) => {
-      if (useLabStore.getState().mode === 'INSPECTING' && e.button === 0) {
+      const store = useLabStore.getState();
+      const canOrbit =
+        store.mode === 'INSPECTING' ||
+        (store.appMode !== 'sandbox' && store.mode === 'WALKING' && !store.activeStationId);
+      if (canOrbit && e.button === 0) {
         isDragging.current = true;
         prevMouseX.current = e.clientX;
         prevMouseY.current = e.clientY;
@@ -321,16 +368,24 @@ export function PlayerController() {
     };
 
     const onMouseMove = (e: MouseEvent) => {
-      if (isDragging.current && useLabStore.getState().mode === 'INSPECTING') {
-        const deltaX = e.clientX - prevMouseX.current;
-        const deltaY = e.clientY - prevMouseY.current;
-        prevMouseX.current = e.clientX;
-        prevMouseY.current = e.clientY;
+      if (!isDragging.current) return;
+      const store = useLabStore.getState();
+      const deltaX = e.clientX - prevMouseX.current;
+      const deltaY = e.clientY - prevMouseY.current;
+      prevMouseX.current = e.clientX;
+      prevMouseY.current = e.clientY;
 
+      if (store.mode === 'INSPECTING') {
         orbitYaw.current -= deltaX * 0.006;
         orbitPitch.current = Math.max(
           0.05,
           Math.min(Math.PI / 2.3, orbitPitch.current + deltaY * 0.006)
+        );
+      } else if (store.appMode !== 'sandbox' && store.mode === 'WALKING' && !store.activeStationId) {
+        overviewYaw.current -= deltaX * 0.0055;
+        overviewPitch.current = Math.max(
+          0.06,
+          Math.min(Math.PI / 2.2, overviewPitch.current + deltaY * 0.0055)
         );
       }
     };
@@ -381,7 +436,8 @@ export function PlayerController() {
 
     const handlePointerMove = (e: MouseEvent | PointerEvent) => {
       const store = useLabStore.getState();
-      if (store.mode !== 'WALKING') {
+      // Only run free mouse-look in Sandbox walking mode; Engineering uses drag-orbit
+      if (store.appMode !== 'sandbox' || store.mode !== 'WALKING') {
         lastClientX = null;
         lastClientY = null;
         return;
@@ -458,10 +514,40 @@ export function PlayerController() {
       }
     };
 
-    // Laptop trackpad two-finger swipe / pan gesture listener
+    // Scroll wheel zoom (in Orbit / Inspect / Engineering Overview) & Sandbox trackpad swipe look
     const handleWheel = (e: WheelEvent) => {
       const store = useLabStore.getState();
-      if (store.mode !== 'WALKING') return;
+
+      // Don't capture if user is scrolling inside a scrollable modal/dialog/overlay dock
+      if (
+        e.target instanceof HTMLElement &&
+        (e.target.closest('[role="dialog"]') ||
+          e.target.closest('.overflow-y-auto') ||
+          e.target.closest('.overflow-auto') ||
+          e.target.closest('.pointer-events-auto'))
+      ) {
+        return;
+      }
+
+      if (store.mode === 'INSPECTING') {
+        const deltaY = typeof e.deltaY === 'number' && Number.isFinite(e.deltaY) ? e.deltaY : 0;
+        if (deltaY !== 0) {
+          if (e.cancelable) e.preventDefault();
+          orbitRadius.current = THREE.MathUtils.clamp(orbitRadius.current + deltaY * 0.0025, 1.1, 6.5);
+        }
+        return;
+      }
+
+      if (store.appMode !== 'sandbox' && store.mode === 'WALKING' && !store.activeStationId) {
+        const deltaY = typeof e.deltaY === 'number' && Number.isFinite(e.deltaY) ? e.deltaY : 0;
+        if (deltaY !== 0) {
+          if (e.cancelable) e.preventDefault();
+          overviewRadius.current = THREE.MathUtils.clamp(overviewRadius.current + deltaY * 0.008, 1.6, 18.0);
+        }
+        return;
+      }
+
+      if (store.appMode !== 'sandbox' || store.mode !== 'WALKING') return;
 
       const isAnyModalCurrentlyOpen =
         store.isLandingPageOpen ||
@@ -546,7 +632,7 @@ export function PlayerController() {
         store.isWorkbenchModalOpen ||
         store.mode === 'INSPECTING';
 
-      if (store.mode === 'WALKING' && !isAnyModalCurrentlyOpen) {
+      if (store.appMode === 'sandbox' && store.mode === 'WALKING' && !isAnyModalCurrentlyOpen) {
         if (!document.pointerLockElement) {
           try {
             const p = gl.domElement.requestPointerLock();
@@ -684,8 +770,47 @@ useFrame((_, delta) => {
     return;
   }
 
-  // MODE 3: NORMAL FIRST-PERSON WALKING
+  // MODE 3: ENGINEERING ORBIT OVERVIEW OR SANDBOX FIRST-PERSON WALKING
   if (mode === 'WALKING') {
+    const storeStateLoop = useLabStore.getState();
+
+    // Engineering / Training SOP free-orbit camera without Pointer Lock FPS
+    if (storeStateLoop.appMode !== 'sandbox' && !activeStationId) {
+      const target = storeStateLoop.engineeringCameraTarget;
+      if (target) {
+        overviewLookAt.current.set(...target.lookAt);
+        const dx = target.position[0] - target.lookAt[0];
+        const dy = target.position[1] - target.lookAt[1];
+        const dz = target.position[2] - target.lookAt[2];
+        const dist = Math.max(0.8, Math.hypot(dx, dy, dz));
+        overviewRadius.current = dist;
+        overviewYaw.current = Math.atan2(dx, dz);
+        overviewPitch.current = Math.max(
+          0.06,
+          Math.min(Math.PI / 2.2, Math.asin(Math.max(-0.98, Math.min(0.98, dy / dist))))
+        );
+        storeStateLoop.setEngineeringCameraTarget(null);
+      }
+
+      const r = overviewRadius.current;
+      const x = overviewLookAt.current.x + r * Math.cos(overviewPitch.current) * Math.sin(overviewYaw.current);
+      const y = Math.max(0.4, overviewLookAt.current.y + r * Math.sin(overviewPitch.current));
+      const z = overviewLookAt.current.z + r * Math.cos(overviewPitch.current) * Math.cos(overviewYaw.current);
+
+      _tempPos.set(
+        THREE.MathUtils.clamp(x, -9.2, 9.2),
+        THREE.MathUtils.clamp(y, 0.4, 7.6),
+        THREE.MathUtils.clamp(z, -15.0, 11.4)
+      );
+      camera.position.lerp(_tempPos, 0.14);
+      camera.lookAt(overviewLookAt.current);
+
+      camera.getWorldDirection(_viewDir);
+      const heading = Math.round(((Math.atan2(_viewDir.x, -_viewDir.z) * 180) / Math.PI + 360) % 360);
+      setCameraHeading(heading);
+      return;
+    }
+
     _moveDirection.set(0, 0, 0);
     const isSprinting = keys.current.sprint;
     const currentSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;

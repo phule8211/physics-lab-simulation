@@ -1,4 +1,55 @@
 export type MachineId = 'CO2_LASER' | 'UV_LASER' | 'FIBER_LASER' | 'SENSOR_STATION' | 'COATING_STATION';
+export type LaserMachineId = 'CO2_LASER' | 'UV_LASER' | 'FIBER_LASER';
+export type MaterialCategory = 'Phi kim hữu cơ' | 'Kim loại' | 'Vật liệu vô cơ / Bán dẫn';
+
+export interface MaterialWavelengthAbsorption {
+  nm355: number;
+  nm532: number;
+  nm1064: number;
+  nm10600: number;
+}
+
+export interface MaterialThermophysicalProps {
+  plateThicknessMm: number;
+  densityKgM3: number;
+  heatCapacityCp: number;
+  thermalConductivityWPerMK: number;
+  meltingPointC: number;
+  vaporizationTempC: number;
+  vaporizationEnergyJPerMm3: number;
+  ablationThresholdFthJPerCm2: number;
+  absorptionByWavelength: MaterialWavelengthAbsorption;
+}
+
+export interface MachineCalibrationProfile {
+  id: string;
+  machineId: LaserMachineId;
+  name: string;
+  sourceType: string;
+  wavelengthNm: number;
+  nominalPowerWatts: number;
+  powerEfficiencyFactor: number; // 0.50 - 1.00
+  mSquared: number;
+  focalLengthMm: number;
+  workAreaMm: {
+    xMax: number;
+    yMax: number;
+  };
+  zStepMinMm: number;
+  speedRangeMmS: {
+    min: number;
+    max: number;
+  };
+  frequencyRangeKhz: {
+    min: number;
+    max: number;
+  };
+  operationMode: 'CW' | 'PULSED';
+  defaultPulseWidthNs: number;
+  notes?: string;
+  isCustom?: boolean;
+  updatedAt?: number;
+}
 export type SecondFloorStationId =
   | 'computer_desk'
   | 'npc_dung'
@@ -10,6 +61,15 @@ export type WallSwitchId = 'aptomat_tube_lights' | 'aptomat_ceiling_lamps';
 export type StationId = MachineId | SecondFloorStationId | WallSwitchId;
 
 export type AppMode = 'WALKING' | 'TRANSITIONING' | 'INSPECTING';
+
+/** High-level laboratory workspace mode: direct engineering workstation, guided SOP training, or 3D walkthrough sandbox. */
+export type LabWorkspaceMode = 'engineering' | 'training_sop' | 'sandbox';
+
+export interface EngineeringCameraTarget {
+  position: [number, number, number];
+  lookAt: [number, number, number];
+  stationKey?: string;
+}
 
 export type InfoTab = 'OVERVIEW' | 'PHYSICS_PRINCIPLE' | 'COMPONENTS' | 'SPECTRUM_MATERIALS' | 'SAFETY';
 
@@ -83,6 +143,7 @@ export type ProcessMode =
  */
 export interface OperatorPPE {
   gogglesWavelength: string;
+  gogglesODRating?: number;
   glovesESD: boolean;
   hardhat?: boolean;
   coatCleanroom?: boolean;
@@ -127,4 +188,14 @@ export interface ProcessedJobInfo {
   qualityRating: 'PERFECT' | 'OPTIMAL' | 'ACCEPTABLE' | 'POOR_OVERBURNT' | 'FAILED_UNCUT';
   scientificFeedback: string;
   timestamp: number;
+  focalOffsetMm?: number;
+  passes?: number;
+  fluenceJPerCm2?: number;
+  hazWidthUm?: number;
+  thermalRiskScore?: number;
+  edgeStatus?: 'clean' | 'charring' | 'melting_burr' | 'cracking' | 'insufficient_energy';
+  effectivePowerWatts?: number;
+  powerEfficiencyFactor?: number;
+  calibrationProfileId?: string;
+  calibrationProfileName?: string;
 }

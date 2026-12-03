@@ -2,15 +2,30 @@ import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useLabStore, MachineId } from '../../../store/useLabStore';
 import { useMachineTelemetry } from './hooks/useMachineTelemetry';
+import type { CutEdgeStatus } from '../../../utils/laserPhysicsEngine';
 
 interface LiveTelemetryPanelProps {
   targetMachineId: MachineId;
   variant: 'guided' | 'pro';
 }
 
+const EDGE_STATUS_BADGE: Record<CutEdgeStatus, { label: string; className: string }> = {
+  clean: { label: 'Sạch (Clean)', className: 'text-emerald-400' },
+  charring: { label: 'Cháy xém (Charring)', className: 'text-amber-400' },
+  melting_burr: { label: 'Bavia chảy (Burr)', className: 'text-orange-400' },
+  cracking: { label: 'Rạn nứt (Cracking)', className: 'text-rose-400' },
+  insufficient_energy: { label: 'Thiếu năng lượng', className: 'text-rose-400' },
+};
+
+function formatPeakIrradiance(wPerCm2: number): string {
+  if (wPerCm2 >= 1e6) return `${(wPerCm2 / 1e6).toFixed(2)} MW/cm²`;
+  if (wPerCm2 >= 1e3) return `${(wPerCm2 / 1e3).toFixed(1)} kW/cm²`;
+  return `${wPerCm2.toFixed(1)} W/cm²`;
+}
+
 /**
- * Real-time physical simulation readout panel (linear energy density, pulse overlap,
- * ablation depth, kerf width, roughness, and quality rating).
+ * Real-time physical simulation readout panel (Gaussian spot/fluence, linear energy density,
+ * ablation depth, kerf width, HAZ in µm, thermal risk score, and edge status).
  */
 export const LiveTelemetryPanel: React.FC<LiveTelemetryPanelProps> = ({
   targetMachineId,
@@ -19,17 +34,26 @@ export const LiveTelemetryPanel: React.FC<LiveTelemetryPanelProps> = ({
   const applyRecommendedParameters = useLabStore((s) => s.applyRecommendedParameters);
   const {
     laserPowerWatts,
+    effectivePowerWatts,
     scanSpeedMmS,
     pulseFrequencyKhz,
     processMode,
     linearEnergyDensity,
     matPhys,
+    calibrationProfile,
     liveSim,
   } = useMachineTelemetry(targetMachineId);
+  const edgeMeta = EDGE_STATUS_BADGE[liveSim.edgeStatus];
 
   if (variant === 'pro') {
     return (
-      <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-800 text-[10px] font-mono">
+      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-800 text-[10px] font-mono">
+        <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
+          <span className="text-slate-400 block">P_hiệu dụng:</span>
+          <span className="font-bold text-emerald-300">
+            {effectivePowerWatts.toFixed(1)}W ({(calibrationProfile.powerEfficiencyFactor * 100).toFixed(0)}%)
+          </span>
+        </div>
         <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
           <span className="text-slate-400 block">Độ sâu:</span>
           <span className="font-bold text-cyan-300">
@@ -37,15 +61,29 @@ export const LiveTelemetryPanel: React.FC<LiveTelemetryPanelProps> = ({
           </span>
         </div>
         <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
-          <span className="text-slate-400 block">Chồng lấp:</span>
+          <span className="text-slate-400 block">Fluence / I₀:</span>
           <span className="font-bold text-slate-200">
-            η {liveSim.pulseOverlapPercent.toFixed(1)}%
+            {liveSim.fluenceJPerCm2.toFixed(1)} J/cm² • {formatPeakIrradiance(liveSim.peakPowerDensityWPerCm2)}
           </span>
         </div>
         <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
-          <span className="text-slate-400 block">Kerf / E:</span>
+          <span className="text-slate-400 block">Kerf / HAZ:</span>
           <span className="font-bold text-amber-300">
-            {liveSim.kerfWidthMm.toFixed(3)} mm • {linearEnergyDensity.toFixed(3)} J/mm
+            {liveSim.kerfWidthMm.toFixed(3)} mm • {liveSim.hazWidthUm.toFixed(1)} µm
+          </span>
+        </div>
+        <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
+          <span className="text-slate-400 block">Rủi ro nhiệt:</span>
+          <span
+            className={`font-bold ${
+              liveSim.thermalRiskScore >= 60
+                ? 'text-rose-400'
+                : liveSim.thermalRiskScore >= 35
+                ? 'text-amber-300'
+                : 'text-emerald-400'
+            }`}
+          >
+            {liveSim.thermalRiskScore}/100 ({edgeMeta.label})
           </span>
         </div>
         <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
@@ -72,7 +110,11 @@ export const LiveTelemetryPanel: React.FC<LiveTelemetryPanelProps> = ({
             <span>E_line = </span>
             <span className="inline-flex flex-col text-center align-middle mx-1">
               <span className="border-b border-amber-400/50 pb-0.5 text-[10px] text-amber-200 font-bold">
-                P ({laserPowerWatts.toFixed(1)} W)
+                P_eff ({effectivePowerWatts.toFixed(1)} W
+                {calibrationProfile.powerEfficiencyFactor < 0.999
+                  ? ` / ${laserPowerWatts.toFixed(1)}W`
+                  : ''}
+                )
               </span>
               <span className="pt-0.5 text-[10px] text-cyan-200 font-bold">
                 v ({scanSpeedMmS.toFixed(1)} mm/s)
@@ -94,7 +136,7 @@ export const LiveTelemetryPanel: React.FC<LiveTelemetryPanelProps> = ({
                 v ({scanSpeedMmS.toFixed(1)})
               </span>
               <span className="pt-0.5 text-[10px] text-emerald-200 font-bold">
-                2w₀·f ({(0.085 * pulseFrequencyKhz).toFixed(2)})
+                2w(z)·f ({(liveSim.spotDiameterMm * pulseFrequencyKhz).toFixed(2)})
               </span>
             </span>
             <span>
@@ -153,10 +195,42 @@ export const LiveTelemetryPanel: React.FC<LiveTelemetryPanelProps> = ({
             {liveSim.qualityRating === 'PERFECT'
               ? '✓ Hoàn hảo (100.0%)'
               : liveSim.qualityRating === 'POOR_OVERBURNT'
-              ? '⚠️ Quá nhiệt (HAZ > 0.40mm)'
+              ? `⚠️ Quá nhiệt (${liveSim.hazWidthUm.toFixed(0)} µm)`
               : liveSim.qualityRating === 'FAILED_UNCUT'
               ? `❌ Chưa đứt (d < ${matPhys.plateThicknessMm.toFixed(2)}mm)`
               : '✓ Tối ưu'}
+          </span>
+        </div>
+      </div>
+
+      {/* Quantitative Gaussian Beam, HAZ & Thermal Risk Ribbon */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px] font-mono">
+        <div className="p-2 rounded-lg bg-slate-950/70 border border-slate-800/80 flex flex-col justify-between">
+          <span className="text-slate-400">Chùm tia w(z) / I₀:</span>
+          <span className="font-bold text-purple-300 mt-0.5">
+            2w={(liveSim.spotDiameterMm * 1000).toFixed(0)} µm • {formatPeakIrradiance(liveSim.peakPowerDensityWPerCm2)}
+          </span>
+        </div>
+        <div className="p-2 rounded-lg bg-slate-950/70 border border-slate-800/80 flex flex-col justify-between">
+          <span className="text-slate-400">Fluence F / F_th:</span>
+          <span
+            className={`font-bold mt-0.5 ${
+              liveSim.isAboveAblationThreshold ? 'text-cyan-300' : 'text-rose-400'
+            }`}
+          >
+            {liveSim.absorbedFluenceJPerCm2.toFixed(2)} / {liveSim.ablationThresholdFthJPerCm2.toFixed(1)} J/cm²
+          </span>
+        </div>
+        <div className="p-2 rounded-lg bg-slate-950/70 border border-slate-800/80 flex flex-col justify-between">
+          <span className="text-slate-400">Vùng ảnh hưởng HAZ:</span>
+          <span className="font-bold text-amber-300 mt-0.5">
+            {liveSim.hazWidthUm.toFixed(1)} µm (t_int {liveSim.interactionTimeMs.toFixed(2)} ms)
+          </span>
+        </div>
+        <div className="p-2 rounded-lg bg-slate-950/70 border border-slate-800/80 flex flex-col justify-between">
+          <span className="text-slate-400">Rủi ro & Cạnh cắt:</span>
+          <span className={`font-bold mt-0.5 ${edgeMeta.className}`}>
+            {liveSim.thermalRiskScore}/100 • {edgeMeta.label}
           </span>
         </div>
       </div>

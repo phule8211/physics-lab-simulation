@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
+import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../../store/useLabStore';
 import { Zap, Power } from 'lucide-react';
 
@@ -239,7 +240,12 @@ function BaseIndustrialBreakerBox({
  * Aptomat 1: Điều khiển 4 Đèn LED Dài Xưởng
  */
 export function AptomatCircuitBreaker(props: { position?: [number, number, number]; rotation?: [number, number, number] }) {
-  const { isAptomatOn, toggleAptomat } = useLabStore();
+  const { isAptomatOn, toggleAptomat } = useLabStore(
+    useShallow((s) => ({
+      isAptomatOn: s.isAptomatOn,
+      toggleAptomat: s.toggleAptomat,
+    }))
+  );
   return (
     <BaseIndustrialBreakerBox
       position={props.position || [-2.38, 1.55, -7.88]}
@@ -259,7 +265,12 @@ export function AptomatCircuitBreaker(props: { position?: [number, number, numbe
  * Đặt liền kề ngay bên phải Aptomat 1 trên tường phía Bắc (cách 10cm)
  */
 export function CeilingLampsAptomatBreaker(props: { position?: [number, number, number]; rotation?: [number, number, number] }) {
-  const { isCeilingLampsAptomatOn, toggleCeilingLampsAptomat } = useLabStore();
+  const { isCeilingLampsAptomatOn, toggleCeilingLampsAptomat } = useLabStore(
+    useShallow((s) => ({
+      isCeilingLampsAptomatOn: s.isCeilingLampsAptomatOn,
+      toggleCeilingLampsAptomat: s.toggleCeilingLampsAptomat,
+    }))
+  );
   return (
     <BaseIndustrialBreakerBox
       position={props.position || [-1.92, 1.55, -7.88]}

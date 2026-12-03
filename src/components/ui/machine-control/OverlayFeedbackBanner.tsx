@@ -42,8 +42,9 @@ export function FloatingToastOnly() {
  * Subscribes independently to actionMessage, isPointerLocked, and isCuttingJob.
  */
 export function OverlayFeedbackBanners() {
-  const { actionMessage, clearActionMessage, isPointerLocked, isCuttingJob } = useLabStore(
+  const { appMode, actionMessage, clearActionMessage, isPointerLocked, isCuttingJob } = useLabStore(
     useShallow((s) => ({
+      appMode: s.appMode,
       actionMessage: s.actionMessage,
       clearActionMessage: s.clearActionMessage,
       isPointerLocked: s.isPointerLocked,
@@ -66,7 +67,9 @@ export function OverlayFeedbackBanners() {
           <ToastNotification message={actionMessage} onClose={clearActionMessage} />
         </div>
       )}
-      <CursorGuideBanner isPointerLocked={isPointerLocked} isCuttingJob={isCuttingJob} />
+      {appMode === 'sandbox' && (
+        <CursorGuideBanner isPointerLocked={isPointerLocked} isCuttingJob={isCuttingJob} />
+      )}
     </>
   );
 }

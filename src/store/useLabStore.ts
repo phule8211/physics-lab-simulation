@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import type {
   ChillerStatus,
+  EngineeringCameraTarget,
   GraphicsQuality,
+  LabWorkspaceMode,
   MachineId,
   OperatorPPE,
   ProcessMode,
@@ -18,11 +20,14 @@ import { createPhysicsSlice, type PhysicsSlice } from './slices/physicsSlice';
 import { createChemistrySlice, type ChemistrySlice } from './slices/chemistrySlice';
 import { createSpecimenSlice, type SpecimenSlice } from './slices/specimenSlice';
 import { createPlayerAndUiSlice, type PlayerAndUiSlice } from './slices/playerAndUiSlice';
+import { createSopSlice, type SopSlice } from './slices/sopSlice';
 
 export type {
   StationId,
   MachineId,
   GraphicsQuality,
+  LabWorkspaceMode,
+  EngineeringCameraTarget,
   TargetFps,
   ProcessMode,
   OperatorPPE,
@@ -34,6 +39,7 @@ export type {
   ChemistrySlice,
   SpecimenSlice,
   PlayerAndUiSlice,
+  SopSlice,
 };
 
 export { playerWorldState };
@@ -43,11 +49,12 @@ export type LabState = MachineSlice &
   PhysicsSlice &
   ChemistrySlice &
   SpecimenSlice &
-  PlayerAndUiSlice;
+  PlayerAndUiSlice &
+  SopSlice;
 
 /**
  * Primary simulation store combining machine hardware, physics/material models,
- * wet chemistry & spray coating, specimen inspection, and player/UI state.
+ * wet chemistry & spray coating, specimen inspection, player/UI state, and SOP training.
  */
 export const useLabStore = create<LabState>()((...a) => ({
   ...createMachineSlice(...a),
@@ -55,4 +62,5 @@ export const useLabStore = create<LabState>()((...a) => ({
   ...createChemistrySlice(...a),
   ...createSpecimenSlice(...a),
   ...createPlayerAndUiSlice(...a),
+  ...createSopSlice(...a),
 }));

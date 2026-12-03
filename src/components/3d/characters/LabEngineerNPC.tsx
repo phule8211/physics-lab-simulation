@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, Suspense } from 'react';
+import React, { useEffect, useRef, useMemo, Suspense } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
@@ -137,6 +137,53 @@ export function LabEngineerNPC({
     []
   );
 
+  const badgeWhiteMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.2,
+      }),
+    []
+  );
+
+  const goggleLensMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: goggleOpticalConfig.color,
+        emissive: goggleOpticalConfig.emissive,
+        emissiveIntensity: goggleOpticalConfig.emissiveIntensity,
+        transparent: true,
+        opacity: goggleOpticalConfig.opacity,
+        metalness: goggleOpticalConfig.metalness,
+        roughness: goggleOpticalConfig.roughness,
+      }),
+    [goggleOpticalConfig]
+  );
+
+  useEffect(() => {
+    return () => {
+      goggleLensMaterial.dispose();
+    };
+  }, [goggleLensMaterial]);
+
+  useEffect(() => {
+    return () => {
+      bunnySuitMaterial.dispose();
+      cleanroomBlueTrim.dispose();
+      hardhatMaterial.dispose();
+      goggleFrameMaterial.dispose();
+      clipboardMaterial.dispose();
+      badgeWhiteMaterial.dispose();
+    };
+  }, [
+    bunnySuitMaterial,
+    cleanroomBlueTrim,
+    hardhatMaterial,
+    goggleFrameMaterial,
+    clipboardMaterial,
+    badgeWhiteMaterial,
+  ]);
+
   // Per-frame inverse kinematic procedural head tracking
   const targetYaw = useRef(0);
   const targetPitch = useRef(0);
@@ -259,7 +306,7 @@ export function LabEngineerNPC({
 
         {/* Radiation Dosimeter / Cleanroom Engineer ID Badge */}
         <group position={[-0.1, 0.12, 0.115]}>
-          <mesh material={new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 })}>
+          <mesh material={badgeWhiteMaterial}>
             <boxGeometry args={[0.075, 0.09, 0.006]} />
           </mesh>
           <mesh position={[0, 0.02, 0.004]} material={cleanroomBlueTrim}>
@@ -420,38 +467,12 @@ export function LabEngineerNPC({
           </mesh>
 
           {/* Left Dielectric Laser Filter Lens */}
-          <mesh
-            position={[-0.042, 0, 0.017]}
-            material={
-              new THREE.MeshStandardMaterial({
-                color: goggleOpticalConfig.color,
-                emissive: goggleOpticalConfig.emissive,
-                emissiveIntensity: goggleOpticalConfig.emissiveIntensity,
-                transparent: true,
-                opacity: goggleOpticalConfig.opacity,
-                metalness: goggleOpticalConfig.metalness,
-                roughness: goggleOpticalConfig.roughness,
-              })
-            }
-          >
+          <mesh position={[-0.042, 0, 0.017]} material={goggleLensMaterial}>
             <boxGeometry args={[0.065, 0.038, 0.006]} />
           </mesh>
 
           {/* Right Dielectric Laser Filter Lens */}
-          <mesh
-            position={[0.042, 0, 0.017]}
-            material={
-              new THREE.MeshStandardMaterial({
-                color: goggleOpticalConfig.color,
-                emissive: goggleOpticalConfig.emissive,
-                emissiveIntensity: goggleOpticalConfig.emissiveIntensity,
-                transparent: true,
-                opacity: goggleOpticalConfig.opacity,
-                metalness: goggleOpticalConfig.metalness,
-                roughness: goggleOpticalConfig.roughness,
-              })
-            }
-          >
+          <mesh position={[0.042, 0, 0.017]} material={goggleLensMaterial}>
             <boxGeometry args={[0.065, 0.038, 0.006]} />
           </mesh>
 

@@ -6,7 +6,10 @@ import * as THREE from 'three';
 
 import { Html } from '@react-three/drei';
 
+import { useShallow } from 'zustand/react/shallow';
+
 import { useLabStore, playerWorldState } from '../../store/useLabStore';
+import { FAULT_SCENARIOS } from '../../utils/sopEngine';
 
 import { MEZZANINE_CONFIG } from '../../data/staircaseConfig';
 
@@ -103,7 +106,16 @@ function lerpAngle(a: number, b: number, t: number): number {
 
 export function NpcInstructorDung() {
 
-  const { openNpcDialog, isNpcDialogOpen, hoveredStationId } = useLabStore();
+  const { openNpcDialog, setNpcTopic, isNpcDialogOpen, hoveredStationId, activeFaults, sopScore } = useLabStore(
+    useShallow((s) => ({
+      openNpcDialog: s.openNpcDialog,
+      setNpcTopic: s.setNpcTopic,
+      isNpcDialogOpen: s.isNpcDialogOpen,
+      hoveredStationId: s.hoveredStationId,
+      activeFaults: s.activeFaults,
+      sopScore: s.sopScore,
+    }))
+  );
 
   // Root Character Transform
 
@@ -1095,6 +1107,9 @@ export function NpcInstructorDung() {
             e.stopPropagation();
 
             openNpcDialog();
+            if (activeFaults.length > 0) {
+              setNpcTopic('SOP_FAULT_DIAGNOSTICS');
+            }
 
           }}
 
@@ -1106,7 +1121,9 @@ export function NpcInstructorDung() {
 
         >
 
-          <div className="glass-panel px-4 py-2.5 rounded-2xl border border-lab-cyan/60 shadow-2xl backdrop-blur-md flex items-center space-x-3 whitespace-nowrap bg-slate-950/90 hover:border-lab-cyan hover:shadow-lab-cyan/40">
+          <div className={`glass-panel px-4 py-2.5 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center space-x-3 whitespace-nowrap bg-slate-950/90 hover:border-lab-cyan hover:shadow-lab-cyan/40 ${
+            activeFaults.length > 0 ? 'border-rose-500/80' : 'border-lab-cyan/60'
+          }`}>
 
             <div className="w-7 h-7 rounded-xl bg-lab-cyan/20 border border-lab-cyan/60 flex items-center justify-center text-lab-cyan flex-shrink-0">
 
@@ -1124,11 +1141,19 @@ export function NpcInstructorDung() {
 
                 </span>
 
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-mono border border-emerald-400/40 flex items-center space-x-1">
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border flex items-center space-x-1 ${
+                  activeFaults.length > 0
+                    ? 'bg-rose-500/25 text-rose-200 border-rose-400/60'
+                    : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                }`}>
 
                   <Activity className="w-2.5 h-2.5 animate-spin" />
 
-                  <span>Đang hoạt động</span>
+                  <span>
+                    {activeFaults.length > 0
+                      ? `⚠ ${FAULT_SCENARIOS[activeFaults[0]].shortTitle}`
+                      : `SOP ${sopScore}đ`}
+                  </span>
 
                 </span>
 
@@ -1138,7 +1163,11 @@ export function NpcInstructorDung() {
 
                 <Sparkles className="w-3 h-3 text-amber-400 flex-shrink-0" />
 
-                <span>{currentTaskTitle}</span>
+                <span>
+                  {activeFaults.length > 0
+                    ? FAULT_SCENARIOS[activeFaults[0]].npcDungAdvice
+                    : currentTaskTitle}
+                </span>
 
               </span>
 

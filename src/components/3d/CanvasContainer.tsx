@@ -13,6 +13,7 @@ import { IndustrialAuxiliaryProps } from './props/IndustrialAuxiliaryProps';
 import { LabEngineerNPC } from './characters/LabEngineerNPC';
 import { SafetyGearVisualizer } from './characters/SafetyGearVisualizer';
 import { OperatorHandsHUD } from './characters/OperatorHandsHUD';
+import { disposeSharedThreeResources } from './utils/sharedThreeResources';
 import { useLabStore } from '../../store/useLabStore';
 
 // Configure Google Draco 3D geometry decoder path for any GLTF/GLB models
@@ -57,6 +58,13 @@ function FpsGovernor() {
 export function CanvasContainer() {
   const graphicsQuality = useLabStore((state) => state.graphicsQuality);
   const targetFps = useLabStore((state) => state.targetFps);
+  const appMode = useLabStore((state) => state.appMode);
+
+  useEffect(() => {
+    return () => {
+      disposeSharedThreeResources();
+    };
+  }, []);
 
   // Dynamic DPR based on graphics quality:
   // - LOW: 0.85 to 1.0 (prevents 2x/3x Retina resolution on high-DPI screens which renders up to 9x pixels)
@@ -132,11 +140,11 @@ export function CanvasContainer() {
         {/* First-Person Controller with Collision & Inspection Lerp */}
         <PlayerController />
 
-        {/* R2: First-Person Operator Hands HUD */}
+        {/* R2: First-Person Operator Hands HUD (Cleanroom ESD/Kevlar Gloves) */}
         <OperatorHandsHUD />
 
-        {/* Doraemon Player: First-Person Hands & 3rd-Person Full Body Avatar [Phím 9] */}
-        <DoraemonPlayer />
+        {/* Doraemon Player: Rendered exclusively in Sandbox 3D walkthrough mode */}
+        {appMode === 'sandbox' && <DoraemonPlayer />}
 
         {/* Cinematic Post-Processing: Adaptive Quality (Disabled on LOW, Light on MEDIUM, Full on HIGH) */}
         <PostProcessingEffects />

@@ -6,6 +6,8 @@ import {
   ArrowRight,
   Check,
   Droplets,
+  Lightbulb,
+  Power,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -30,6 +32,12 @@ export const SensorStationPanel: React.FC<SensorStationPanelProps> = ({ onExit }
     sampleTemperature,
     smokeDensity,
     isAlarmBuzzerActive,
+    isAptomatOn,
+    isCeilingLampsAptomatOn,
+    operatorPPE,
+    toggleAptomat,
+    toggleCeilingLampsAptomat,
+    toggleGlovesESD,
     setChillerFlowRate,
     setSampleTemperature,
     setSmokeDensity,
@@ -41,6 +49,12 @@ export const SensorStationPanel: React.FC<SensorStationPanelProps> = ({ onExit }
       sampleTemperature: s.sampleTemperature,
       smokeDensity: s.smokeDensity,
       isAlarmBuzzerActive: s.isAlarmBuzzerActive,
+      isAptomatOn: s.isAptomatOn,
+      isCeilingLampsAptomatOn: s.isCeilingLampsAptomatOn,
+      operatorPPE: s.operatorPPE,
+      toggleAptomat: s.toggleAptomat,
+      toggleCeilingLampsAptomat: s.toggleCeilingLampsAptomat,
+      toggleGlovesESD: s.toggleGlovesESD,
       setChillerFlowRate: s.setChillerFlowRate,
       setSampleTemperature: s.setSampleTemperature,
       setSmokeDensity: s.setSmokeDensity,
@@ -162,6 +176,47 @@ export const SensorStationPanel: React.FC<SensorStationPanelProps> = ({ onExit }
               normalValueColor="text-purple-300"
               normalBarColor="bg-purple-400"
             />
+          </div>
+
+          {/* Direct Electrical Cabinet Breakers (Aptomat CB-01 / CB-02) & Operator PPE */}
+          <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center space-x-2 text-slate-300 font-semibold">
+              <Power className="w-4 h-4 text-amber-400" />
+              <span>Tủ Điện Xưởng & PPE:</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleAptomat}
+                className={`px-2.5 py-1 rounded-lg font-mono text-[11px] border flex items-center space-x-1 transition-all ${
+                  isAptomatOn
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+              >
+                <Lightbulb className="w-3 h-3" />
+                <span>CB-01 (4 Đèn): {isAptomatOn ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleCeilingLampsAptomat}
+                className={`px-2.5 py-1 rounded-lg font-mono text-[11px] border flex items-center space-x-1 transition-all ${
+                  isCeilingLampsAptomatOn
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+              >
+                <Lightbulb className="w-3 h-3" />
+                <span>CB-02 (8 Trần): {isCeilingLampsAptomatOn ? 'ON' : 'OFF'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleGlovesESD}
+                className="px-2.5 py-1 rounded-lg font-mono text-[11px] border bg-cyan-500/15 border-cyan-500/40 text-cyan-200 hover:bg-cyan-500/25 transition-all"
+              >
+                <span>Găng: {operatorPPE.glovesESD ? 'ESD Carbon' : 'Kevlar Nhiệt'}</span>
+              </button>
+            </div>
           </div>
 
           <div

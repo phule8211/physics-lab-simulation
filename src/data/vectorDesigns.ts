@@ -160,7 +160,7 @@ function generateHeart(): Point2D[][] {
 /**
  * Simple Vector Stroke Font for Custom Text (Letters A-Z, 0-9, space)
  */
-const VECTOR_GLYPHS: Record<string, Point2D[][]> = {
+export const VECTOR_GLYPHS: Record<string, Point2D[][]> = {
   A: [[[-0.3, -0.5], [0, 0.5], [0.3, -0.5]], [[-0.18, -0.1], [0.18, -0.1]]],
   B: [[[-0.25, -0.5], [-0.25, 0.5], [0.15, 0.5], [0.25, 0.25], [0.15, 0], [-0.25, 0]], [[0.15, 0], [0.25, -0.25], [0.15, -0.5], [-0.25, -0.5]]],
   C: [[[0.25, 0.4], [0.1, 0.5], [-0.2, 0.5], [-0.3, 0.3], [-0.3, -0.3], [-0.2, -0.5], [0.1, -0.5], [0.25, -0.4]]],

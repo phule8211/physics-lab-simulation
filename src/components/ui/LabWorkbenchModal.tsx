@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useLabStore } from '../../store/useLabStore';
 import { LAB_TABLES, LabTableConfig } from '../../data/staircaseConfig';
+import { WetEtchingKineticsPanel } from './WetEtchingKineticsPanel';
 import {
   X,
   Sparkles,
@@ -813,8 +814,11 @@ export function LabWorkbenchModal() {
           </div>
         )}
 
-        {/* TABLES 05 TO 10: OTHER EXPERIMENTS */}
-        {!['table_01', 'table_02', 'table_03', 'table_04'].includes(activeTable.id) && (
+        {/* TABLE 05: WET CHEMICAL ETCHING KINETICS & IMMERSION BATH */}
+        {activeTable.id === 'table_05' && <WetEtchingKineticsPanel />}
+
+        {/* TABLES 06 TO 10: OTHER EXPERIMENTS */}
+        {!['table_01', 'table_02', 'table_03', 'table_04', 'table_05'].includes(activeTable.id) && (
           <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 flex flex-col items-center justify-center gap-4 text-center py-12">
             <div className="w-16 h-16 rounded-3xl bg-lab-cyan/15 border border-lab-cyan/40 flex items-center justify-center text-lab-cyan">
               <Activity className="w-8 h-8 animate-pulse" />

@@ -1,10 +1,17 @@
-import React, { useRef, useState, useMemo, Suspense } from 'react';
+import React, { useEffect, useRef, useState, useMemo, Suspense } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { InstancedPrimitives } from '../utils/InstancedPrimitives';
+import {
+  InstanceTransform,
+  getSharedBoxGeometry,
+  getSharedLineBasicMaterial,
+  getSharedStandardMaterial,
+} from '../utils/sharedThreeResources';
 import * as THREE from 'three';
 import { Text } from '@react-three/drei';
 import { MachineId } from '../../../types/lab';
 import { useLabStore } from '../../../store/useLabStore';
-import { MATERIALS_CATALOG } from '../../../data/materialsConfig';
+import { resolveMaterialItem } from '../../../data/materialsConfig';
 import { buildToolpathIndex, interpolateToolpathPoint, computeBoundingBox } from '../../../data/vectorDesigns';
 import { CO2LaserBeam } from '../visual-effects/CO2LaserBeam';
 import { UVLaserBeam } from '../visual-effects/UVLaserBeam';
@@ -175,6 +182,7 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
   const isRunning = useLabStore((state) => state.isMachineRunning);
   const isLidOpen = useLabStore((state) => state.isLidOpen);
   const selectedMaterial = useLabStore((state) => state.selectedMaterial);
+  const customMaterials = useLabStore((state) => state.customMaterials);
   const isCuttingJob = useLabStore((state) => state.isCuttingJob);
   const cutProgress = useLabStore((state) => state.cutProgress);
   const setCutProgress = useLabStore((state) => state.setCutProgress);
@@ -193,7 +201,7 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
 
   const [coords, setCoords] = useState({ x: 0, z: 0 });
 
-  const matConfig = MATERIALS_CATALOG[selectedMaterial] || MATERIALS_CATALOG.WOOD;
+  const matConfig = resolveMaterialItem(selectedMaterial, customMaterials);
   const matInteraction = matConfig.interactions.CO2_LASER;
 
   // Component highlighting checks for X-Ray Anatomy Mode
@@ -890,12 +898,69 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
 }
 
 /**
+ * Collapses arbitrary polyline strokes into a single GPU <lineSegments> draw call
+ * with cached geometry & deterministic disposal.
+ */
+function BatchedToolpathLines({
+  strokes,
+  scaleX,
+  scaleY,
+  color,
+}: {
+  strokes: ReadonlyArray<ReadonlyArray<[number, number]>>;
+  scaleX: number;
+  scaleY: number;
+  color: string;
+}) {
+  const geometry = useMemo(() => {
+    let segmentCount = 0;
+    for (let i = 0; i < strokes.length; i++) {
+      const len = strokes[i].length;
+      if (len >= 2) segmentCount += len - 1;
+    }
+    const positions = new Float32Array(segmentCount * 6);
+    let offset = 0;
+    for (let i = 0; i < strokes.length; i++) {
+      const stroke = strokes[i];
+      for (let j = 0; j < stroke.length - 1; j++) {
+        const [x0, y0] = stroke[j];
+        const [x1, y1] = stroke[j + 1];
+        positions[offset++] = x0 * scaleX;
+        positions[offset++] = y0 * scaleY;
+        positions[offset++] = 0;
+        positions[offset++] = x1 * scaleX;
+        positions[offset++] = y1 * scaleY;
+        positions[offset++] = 0;
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    return geo;
+  }, [strokes, scaleX, scaleY]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
+  const material = useMemo(
+    () => getSharedLineBasicMaterial(`kerf-line:${color}`, { color }),
+    [color]
+  );
+
+  if (strokes.length === 0) return null;
+  return <lineSegments geometry={geometry} material={material} />;
+}
+
+/**
  * 2. UV LASER COLD ENGRAVER MESH WITH VERTICAL SLIDING DOOR & WAFER STAGE
  */
 function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
   const isRunning = useLabStore((state) => state.isMachineRunning);
   const isLidOpen = useLabStore((state) => state.isLidOpen);
   const selectedMaterial = useLabStore((state) => state.selectedMaterial);
+  const customMaterials = useLabStore((state) => state.customMaterials);
   const isCuttingJob = useLabStore((state) => state.isCuttingJob);
   const cutProgress = useLabStore((state) => state.cutProgress);
   const setCutProgress = useLabStore((state) => state.setCutProgress);
@@ -906,7 +971,7 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
   const hoveredComponentId = useLabStore((state) => state.hoveredComponentId);
 
   const doorRef = useRef<THREE.Group>(null);
-  const matConfig = MATERIALS_CATALOG[selectedMaterial] || MATERIALS_CATALOG.SILICON;
+  const matConfig = resolveMaterialItem(selectedMaterial, customMaterials);
 
   // Component highlighting checks for UV Laser X-Ray Anatomy Mode
   const isDpssActive = Boolean(
@@ -1063,30 +1128,15 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
           </mesh>
         )}
 
-        {/* Photochemical Cold Ablation Etched Custom Vector Paths */}
+        {/* Photochemical Cold Ablation Etched Custom Vector Paths (Batched 1 Draw Call) */}
         {cutProgress > 0.5 && (
           <group position={[0, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            {currentToolpaths.map((stroke, sIdx) => {
-              if (stroke.length < 2) return null;
-              const pointsFlat: number[] = [];
-              stroke.forEach(([px, py]) => {
-                pointsFlat.push(px * 0.12, py * 0.12, 0);
-              });
-              return (
-                <line key={`uv-kerf-${sIdx}`}>
-                  <bufferGeometry>
-                    <bufferAttribute
-                      attach="attributes-position"
-                      args={[new Float32Array(pointsFlat), 3]}
-                    />
-                  </bufferGeometry>
-                  <lineBasicMaterial
-                    color={cutProgress < 100 ? '#c084fc' : '#a855f7'}
-                    linewidth={1.5}
-                  />
-                </line>
-              );
-            })}
+            <BatchedToolpathLines
+              strokes={currentToolpaths}
+              scaleX={0.12}
+              scaleY={0.12}
+              color={cutProgress < 100 ? '#c084fc' : '#a855f7'}
+            />
 
             {/* Design Title Tag on UV Wafer Surface */}
             <SafeText
@@ -1359,6 +1409,7 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
   const isRunning = useLabStore((state) => state.isMachineRunning);
   const isLidOpen = useLabStore((state) => state.isLidOpen);
   const selectedMaterial = useLabStore((state) => state.selectedMaterial);
+  const customMaterials = useLabStore((state) => state.customMaterials);
   const cutProgress = useLabStore((state) => state.cutProgress);
   const setCutProgress = useLabStore((state) => state.setCutProgress);
   const currentToolpaths = useLabStore((state) => state.currentToolpaths);
@@ -1368,7 +1419,7 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
   const hoveredComponentId = useLabStore((state) => state.hoveredComponentId);
 
   const clampRef = useRef<THREE.Group>(null);
-  const matConfig = MATERIALS_CATALOG[selectedMaterial] || MATERIALS_CATALOG.STEEL;
+  const matConfig = resolveMaterialItem(selectedMaterial, customMaterials);
 
   // Component highlighting checks for Fiber Laser X-Ray Anatomy Mode
   const isSourceActive = Boolean(
@@ -1635,30 +1686,15 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
           />
         </mesh>
 
-        {/* Real-Time Annealed / Engraved Custom Vector Paths */}
+        {/* Real-Time Annealed / Engraved Custom Vector Paths (Batched 1 Draw Call) */}
         {cutProgress > 0.5 && (
           <group position={[0, 0.006, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            {currentToolpaths.map((stroke, sIdx) => {
-              if (stroke.length < 2) return null;
-              const pointsFlat: number[] = [];
-              stroke.forEach(([px, py]) => {
-                pointsFlat.push(px * 0.09, py * 0.06, 0);
-              });
-              return (
-                <line key={`fiber-kerf-${sIdx}`}>
-                  <bufferGeometry>
-                    <bufferAttribute
-                      attach="attributes-position"
-                      args={[new Float32Array(pointsFlat), 3]}
-                    />
-                  </bufferGeometry>
-                  <lineBasicMaterial
-                    color={cutProgress < 100 ? '#f59e0b' : '#0f172a'}
-                    linewidth={1.5}
-                  />
-                </line>
-              );
-            })}
+            <BatchedToolpathLines
+              strokes={currentToolpaths}
+              scaleX={0.09}
+              scaleY={0.06}
+              color={cutProgress < 100 ? '#f59e0b' : '#0f172a'}
+            />
 
             {/* Design Title Tag on Metal Specimen */}
             <SafeText
@@ -1833,14 +1869,21 @@ function SensorStationBench({ isSelected }: { isSelected: boolean }) {
             metalness={0.2}
           />
         </mesh>
-        {/* Rotating Impeller Turbine */}
+        {/* Rotating Impeller Turbine (Instanced) */}
         <group ref={turbine}>
-          {[0, 1, 2, 3].map((i) => (
-            <mesh key={`blade-${i}`} rotation={[0, (i * Math.PI) / 2, 0]}>
-              <boxGeometry args={[0.08, 0.016, 0.01]} />
-              <meshStandardMaterial color={isFlowTripped ? '#dc2626' : '#ef4444'} />
-            </mesh>
-          ))}
+          <InstancedPrimitives
+            geometry={getSharedBoxGeometry(0.08, 0.016, 0.01)}
+            material={getSharedStandardMaterial(
+              isFlowTripped ? 'turbine-blade-tripped' : 'turbine-blade-normal',
+              { color: isFlowTripped ? '#dc2626' : '#ef4444' }
+            )}
+            transforms={
+              [0, 1, 2, 3].map((i): InstanceTransform => ({
+                position: [0, 0, 0],
+                rotation: [0, (i * Math.PI) / 2, 0],
+              }))
+            }
+          />
         </group>
         {/* Hall Effect Pickup Block */}
         <mesh position={[0, 0.09, 0]}>
