@@ -8,9 +8,12 @@ export default {
     extend: {
       colors: {
         lab: {
+          bg: '#090d16',
+          surface: '#111827',
           dark: '#0f172a',
           card: '#1e293b',
-          border: '#334155',
+          border: '#243042',
+          accent: '#22b8cf',
           cyan: '#06b6d4',
           violet: '#8b5cf6',
           amber: '#f59e0b',
@@ -20,8 +23,9 @@ export default {
         }
       },
       fontFamily: {
+        display: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace'],
+        mono: ['"JetBrains Mono"', 'monospace'],
       }
     },
   },

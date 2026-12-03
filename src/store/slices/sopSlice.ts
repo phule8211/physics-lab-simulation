@@ -113,7 +113,7 @@ export const createSopSlice: StateCreator<LabState, [], [], SopSlice> = (set, ge
   fireEStopAcknowledged: false,
   workstationCleaned: false,
   isSopHudOpen: false,
-  isSopHudCollapsed: false,
+  isSopHudCollapsed: true,
 
   setSopWorkflowId: (id) => {
     sound.playClick();

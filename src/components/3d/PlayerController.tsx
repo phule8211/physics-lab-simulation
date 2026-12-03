@@ -5,11 +5,15 @@ import { useKeyboardControls } from '../../hooks/useKeyboardControls';
 import { useShallow } from 'zustand/react/shallow';
 import { useLabStore, playerWorldState } from '../../store/useLabStore';
 import { STATIONS } from '../../data/labConfig';
-import { resolveMovementWithCollisions } from './CollisionManager';
-import { MachineId, StationId } from '../../types/lab';
+import { ALL_COLLIDERS, resolveMovementWithCollisions } from './CollisionManager';
+import { CameraViewMode, MachineId, StationId } from '../../types/lab';
 import { getGroundHeightAt, SECOND_FLOOR_STATIONS, LAB_TABLES, WALL_SWITCHES, MEZZANINE_CONFIG } from '../../data/staircaseConfig';
 import { sound } from '../../utils/audioSystem';
 const EYE_HEIGHT = 1.7;
+const DORAEMON_EYE_HEIGHT = 1.18; // Eye height calibrated to FullBodyDoraemon head proportions (~1.15-1.25m)
+const TPV_CAM_HEIGHT = 1.44;
+const TPV_BACK_DISTANCE = 2.15;
+const TPV_SHOULDER_OFFSET = 0.22;
 const WALK_SPEED = 4.2;
 const SPRINT_SPEED = 7.5;
 const INTERACTION_DISTANCE = 3.2;
@@ -23,9 +27,53 @@ const _viewDir = new THREE.Vector3();
 const _aimDir = new THREE.Vector3();
 const _adjustedLookAt = new THREE.Vector3();
 const _thirdPersonPos = new THREE.Vector3();
+const _desiredCamPos = new THREE.Vector3();
 const _tempPos = new THREE.Vector3();
 const _targetWorldPos = new THREE.Vector3();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+/**
+ * Resolves third-person camera behind Doraemon without clipping into workshop walls/pillars/machines.
+ */
+function resolveTpvCameraCollision(
+  originX: number,
+  originZ: number,
+  desiredX: number,
+  desiredY: number,
+  desiredZ: number,
+  out: THREE.Vector3
+): void {
+  const camRadius = 0.24;
+  const camFeetY = desiredY - 0.24;
+  const camHeadY = desiredY + 0.24;
+  const steps = 6;
+  let safeX = originX;
+  let safeZ = originZ;
+
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const testX = THREE.MathUtils.clamp(THREE.MathUtils.lerp(originX, desiredX, t), -9.4, 9.4);
+    const testZ = THREE.MathUtils.clamp(THREE.MathUtils.lerp(originZ, desiredZ, t), -15.4, 11.4);
+    let blocked = false;
+    for (let c = 0; c < ALL_COLLIDERS.length; c++) {
+      const box = ALL_COLLIDERS[c];
+      if (camFeetY >= box.max[1] || camHeadY <= box.min[1]) continue;
+      const closestX = Math.max(box.min[0], Math.min(testX, box.max[0]));
+      const closestZ = Math.max(box.min[2], Math.min(testZ, box.max[2]));
+      const dx = testX - closestX;
+      const dz = testZ - closestZ;
+      if (dx * dx + dz * dz < camRadius * camRadius) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) break;
+    safeX = testX;
+    safeZ = testZ;
+  }
+
+  out.set(safeX, Math.max(0.35, desiredY), safeZ);
+}
 
 export function PlayerController() {
   const { camera, gl } = useThree();
@@ -134,6 +182,8 @@ export function PlayerController() {
   const overviewRadius = useRef(13.8);
   const overviewLookAt = useRef(new THREE.Vector3(0, 1.0, -2.5));
   const reticleOffset = useRef({ x: 0, y: 0 });
+  const prevCameraViewMode = useRef<CameraViewMode>(useLabStore.getState().cameraViewMode);
+  const viewBlendRemaining = useRef(0);
 
   // Universal hand interaction handler: works whether hands are free or holding an item
   const executeInteraction = (targetId: StationId) => {
@@ -176,8 +226,13 @@ export function PlayerController() {
   // Keyboard shortcut listener (E, ESC, 1, 2, 3, 4)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if typing in an input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      // Don't trigger if typing in an input, textarea, select, or contentEditable
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable)
+      ) {
         return;
       }
 
@@ -228,9 +283,10 @@ export function PlayerController() {
         }
       }
 
-      // Movement keys (WASD, arrows, space) ONLY control FPS walking in Sandbox mode
+      // Movement keys (WASD, arrows, space) control walking in Sandbox or whenever Doraemon view is active
       const movementKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-      if (store.appMode === 'sandbox' && movementKeys.includes(e.code)) {
+      const isWalkControlEnabled = store.appMode === 'sandbox' || store.cameraViewMode !== 'free';
+      if (isWalkControlEnabled && movementKeys.includes(e.code)) {
         if (currentMode === 'INSPECTING' || (currentMode === 'TRANSITIONING' && !store.activeStationId)) {
           exitInspection();
           store.dismissMachineDock();
@@ -239,14 +295,14 @@ export function PlayerController() {
           store.dismissMachineDock();
         }
 
-        if (!anyModalOpen && !document.pointerLockElement) {
+        if (store.appMode === 'sandbox' && !anyModalOpen && !document.pointerLockElement) {
           requestLock();
         }
       }
 
       if (e.code === 'KeyE') {
         const hovered = store.hoveredStationId;
-        if (store.appMode === 'sandbox' && hovered && currentMode === 'WALKING') {
+        if ((store.appMode === 'sandbox' || store.cameraViewMode !== 'free') && hovered && currentMode === 'WALKING') {
           executeInteraction(hovered);
         }
       } else if (e.code === 'KeyX') {
@@ -304,9 +360,11 @@ export function PlayerController() {
         if (document.pointerLockElement) document.exitPointerLock();
         enterInspection('COATING_STATION');
       } else if (e.code === 'Digit9') {
-        if (store.appMode === 'sandbox') {
+        if (store.appMode === 'sandbox' || store.cameraViewMode !== 'free') {
           useLabStore.getState().toggleThirdPersonView();
         }
+      } else if (e.code === 'KeyV') {
+        useLabStore.getState().cycleCameraViewMode();
       } else if (e.code === 'KeyP') {
         useLabStore.getState().toggleStats();
       } else if (e.code === 'KeyH') {
@@ -381,6 +439,14 @@ export function PlayerController() {
           0.05,
           Math.min(Math.PI / 2.3, orbitPitch.current + deltaY * 0.006)
         );
+      } else if (
+        store.appMode !== 'sandbox' &&
+        store.mode === 'WALKING' &&
+        !store.activeStationId &&
+        store.cameraViewMode !== 'free'
+      ) {
+        // Free mouse-drag look for Doraemon 1P/3P when outside Sandbox PointerLock
+        rotateCamera(-deltaX, -deltaY, 0.0042);
       } else if (store.appMode !== 'sandbox' && store.mode === 'WALKING' && !store.activeStationId) {
         overviewYaw.current -= deltaX * 0.0055;
         overviewPitch.current = Math.max(
@@ -538,7 +604,7 @@ export function PlayerController() {
         return;
       }
 
-      if (store.appMode !== 'sandbox' && store.mode === 'WALKING' && !store.activeStationId) {
+      if (store.appMode !== 'sandbox' && store.mode === 'WALKING' && !store.activeStationId && store.cameraViewMode === 'free') {
         const deltaY = typeof e.deltaY === 'number' && Number.isFinite(e.deltaY) ? e.deltaY : 0;
         if (deltaY !== 0) {
           if (e.cancelable) e.preventDefault();
@@ -770,12 +836,33 @@ useFrame((_, delta) => {
     return;
   }
 
-  // MODE 3: ENGINEERING ORBIT OVERVIEW OR SANDBOX FIRST-PERSON WALKING
+  // MODE 3: ENGINEERING ORBIT OVERVIEW OR SANDBOX / UNIFIED DORAEMON WALKING
   if (mode === 'WALKING') {
     const storeStateLoop = useLabStore.getState();
+    const currentCameraViewMode = storeStateLoop.cameraViewMode;
+
+    // Detect camera view transitions and activate smooth THREE.MathUtils.damp blend
+    if (prevCameraViewMode.current !== currentCameraViewMode) {
+      const wasOverviewFree =
+        prevCameraViewMode.current === 'free' && storeStateLoop.appMode !== 'sandbox';
+      prevCameraViewMode.current = currentCameraViewMode;
+      viewBlendRemaining.current = 0.75;
+
+      // Align downward-pitched overview angle cleanly to level horizon when entering Doraemon view
+      if (wasOverviewFree && currentCameraViewMode !== 'free') {
+        _euler.setFromQuaternion(camera.quaternion, 'YXZ');
+        _euler.x = THREE.MathUtils.clamp(_euler.x, -0.35, 0.35);
+        _euler.z = 0;
+        camera.quaternion.setFromEuler(_euler);
+      }
+    }
+
+    if (viewBlendRemaining.current > 0) {
+      viewBlendRemaining.current = Math.max(0, viewBlendRemaining.current - dt);
+    }
 
     // Engineering / Training SOP free-orbit camera without Pointer Lock FPS
-    if (storeStateLoop.appMode !== 'sandbox' && !activeStationId) {
+    if (storeStateLoop.appMode !== 'sandbox' && currentCameraViewMode === 'free' && !activeStationId) {
       const target = storeStateLoop.engineeringCameraTarget;
       if (target) {
         overviewLookAt.current.set(...target.lookAt);
@@ -802,7 +889,9 @@ useFrame((_, delta) => {
         THREE.MathUtils.clamp(y, 0.4, 7.6),
         THREE.MathUtils.clamp(z, -15.0, 11.4)
       );
-      camera.position.lerp(_tempPos, 0.14);
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, _tempPos.x, 8, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, _tempPos.y, 8, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, _tempPos.z, 8, dt);
       camera.lookAt(overviewLookAt.current);
 
       camera.getWorldDirection(_viewDir);
@@ -909,20 +998,53 @@ useFrame((_, delta) => {
     }
     // When stopped, Doraemon retains his orientation so player can orbit camera around him to view his face and body!
 
-    const isThirdPerson = useLabStore.getState().isThirdPersonView;
-    if (isThirdPerson) {
-      // Third-person camera position: 2.2m behind the player, at eye level with Doraemon
-      _thirdPersonPos.set(
-        position.current.x - _viewDir.x * 2.2,
-        position.current.y - 0.25,
-        position.current.z - _viewDir.z * 2.2
+    const footGroundY = position.current.y - EYE_HEIGHT;
+    const isBlendingView = viewBlendRemaining.current > 0;
+
+    if (currentCameraViewMode === 'doraemon_tpv') {
+      // Smooth third-person over-shoulder camera behind Doraemon with wall/obstacle collision avoidance
+      const horizLen = Math.hypot(_viewDir.x, _viewDir.z) || 1;
+      const fwdX = _viewDir.x / horizLen;
+      const fwdZ = _viewDir.z / horizLen;
+      const rightX = -fwdZ;
+      const rightZ = fwdX;
+
+      const rawTpvX = position.current.x - fwdX * TPV_BACK_DISTANCE + rightX * TPV_SHOULDER_OFFSET;
+      const rawTpvY = footGroundY + TPV_CAM_HEIGHT - _viewDir.y * 0.45;
+      const rawTpvZ = position.current.z - fwdZ * TPV_BACK_DISTANCE + rightZ * TPV_SHOULDER_OFFSET;
+
+      resolveTpvCameraCollision(
+        position.current.x,
+        position.current.z,
+        rawTpvX,
+        rawTpvY,
+        rawTpvZ,
+        _thirdPersonPos
       );
-      // Soft clamp to room bounding box so camera never slips outside the workshop walls
-      _thirdPersonPos.x = THREE.MathUtils.clamp(_thirdPersonPos.x, -9.4, 9.4);
-      _thirdPersonPos.z = THREE.MathUtils.clamp(_thirdPersonPos.z, -15.4, 11.4);
-      camera.position.copy(_thirdPersonPos);
+
+      const followLambda = isBlendingView ? 10 : 16;
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, _thirdPersonPos.x, followLambda, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, _thirdPersonPos.y, followLambda, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, _thirdPersonPos.z, followLambda, dt);
+    } else if (currentCameraViewMode === 'doraemon_fpv') {
+      // Doraemon eye-level view (~1.18m calibrated to FullBodyDoraemon proportions)
+      _desiredCamPos.set(position.current.x, footGroundY + DORAEMON_EYE_HEIGHT, position.current.z);
+      if (isBlendingView) {
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _desiredCamPos.x, 12, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _desiredCamPos.y, 12, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _desiredCamPos.z, 12, dt);
+      } else {
+        camera.position.copy(_desiredCamPos);
+      }
     } else {
-      camera.position.copy(position.current);
+      // Free FPS eye height (1.7m)
+      if (isBlendingView) {
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, position.current.x, 12, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, position.current.y, 12, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, position.current.z, 12, dt);
+      } else {
+        camera.position.copy(position.current);
+      }
     }
 
     // Multi-Target Proximity Detection: Collect all interactive stations in range

@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand';
 import type {
   AppMode,
+  CameraViewMode,
   EngineeringCameraTarget,
   GraphicsQuality,
   InfoTab,
@@ -20,6 +21,7 @@ import {
   INITIAL_OPERATOR_PPE,
   createActionToast,
   getInitialAppMode,
+  getInitialCameraViewMode,
   getInitialGraphicsQuality,
   getInitialTargetFps,
 } from '../initialState';
@@ -63,6 +65,9 @@ export interface PlayerAndUiSlice {
   clearTeleportTarget: () => void;
   isThirdPersonView: boolean;
   toggleThirdPersonView: () => void;
+  cameraViewMode: CameraViewMode;
+  setCameraViewMode: (cameraViewMode: CameraViewMode) => void;
+  cycleCameraViewMode: () => void;
 
   // Multi-target interaction switching
   nearbyStations: StationId[];
@@ -113,6 +118,9 @@ export interface PlayerAndUiSlice {
   isStatsVisible: boolean;
   toggleStats: () => void;
   setStatsVisible: (visible: boolean) => void;
+  isCompassVisible: boolean;
+  toggleCompass: () => void;
+  setCompassVisible: (visible: boolean) => void;
 
   isHelpModalOpen: boolean;
   openHelpModal: () => void;
@@ -233,6 +241,7 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   // Teleport & Camera View
   teleportTarget: null,
   isThirdPersonView: false,
+  cameraViewMode: getInitialCameraViewMode(),
 
   // Multi-target interaction
   nearbyStations: [],
@@ -250,6 +259,7 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   isCalibrationModalOpen: false,
   isTestGridModalOpen: false,
   isStatsVisible: false,
+  isCompassVisible: false,
   isHelpModalOpen: false,
   graphicsQuality: getInitialGraphicsQuality(),
   targetFps: getInitialTargetFps(),
@@ -298,15 +308,38 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   toggleThirdPersonView: () => {
     sound.playClick();
     const next = !get().isThirdPersonView;
+    const nextCameraMode: CameraViewMode = next ? 'doraemon_tpv' : 'doraemon_fpv';
     set({
       isThirdPersonView: next,
+      cameraViewMode: nextCameraMode,
       actionMessage: createActionToast(
         next
-          ? 'Đã bật góc nhìn toàn thân Doraemon 3D [Phím 9]'
-          : 'Đã quay lại góc nhìn thứ nhất (Tay Doraemon) [Phím 9]',
+          ? 'Đã bật góc nhìn toàn thân Doraemon 3D [Phím 9 / V]'
+          : 'Đã quay lại góc nhìn thứ nhất (Tay Doraemon) [Phím 9 / V]',
         'info'
       ),
     });
+  },
+
+  setCameraViewMode: (cameraViewMode) => {
+    sound.playClick();
+    const labelMap: Record<CameraViewMode, string> = {
+      free: 'Camera Tự do — Toàn cảnh & Di chuyển tự do [Phím V]',
+      doraemon_fpv: 'Góc nhìn Doraemon 1P — Tầm mắt nhân vật [Phím V]',
+      doraemon_tpv: 'Góc nhìn Doraemon 3P — Toàn thân 3D [Phím V]',
+    };
+    set({
+      cameraViewMode,
+      isThirdPersonView: cameraViewMode === 'doraemon_tpv',
+      actionMessage: createActionToast(labelMap[cameraViewMode], 'info'),
+    });
+  },
+
+  cycleCameraViewMode: () => {
+    const order: CameraViewMode[] = ['free', 'doraemon_fpv', 'doraemon_tpv'];
+    const current = get().cameraViewMode;
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    get().setCameraViewMode(next);
   },
 
   dismissMachineDock: () => {
@@ -386,6 +419,13 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
   },
 
   setStatsVisible: (visible) => set({ isStatsVisible: visible }),
+
+  toggleCompass: () => {
+    sound.playClick();
+    set({ isCompassVisible: !get().isCompassVisible });
+  },
+
+  setCompassVisible: (visible) => set({ isCompassVisible: visible }),
 
   openHelpModal: () => {
     sound.playClick();
@@ -660,6 +700,7 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
       set((state) => ({
         appMode,
         isThirdPersonView: false,
+        cameraViewMode: 'free',
         isSopHudOpen: appMode === 'training_sop' ? true : state.isSopHudOpen,
         hoveredStationId: null,
         hoveredDistance: null,
@@ -671,11 +712,12 @@ export const createPlayerAndUiSlice: StateCreator<LabState, [], [], PlayerAndUiS
             : null,
       }));
     } else {
-      set({
+      set((state) => ({
         appMode,
+        cameraViewMode: state.isThirdPersonView ? 'doraemon_tpv' : 'doraemon_fpv',
         engineeringCameraTarget: null,
         isMachineDockDismissed: false,
-      });
+      }));
     }
   },
 

@@ -20,6 +20,8 @@ import { LabEquipmentRackModal } from './components/ui/LabEquipmentRackModal';
 import { WaterSinkModal } from './components/ui/WaterSinkModal';
 import { LabWorkbenchModal } from './components/ui/LabWorkbenchModal';
 import { PhanulabLandingPage } from './components/ui/PhanulabLandingPage';
+import { QuickStationBar } from './components/ui/QuickStationBar';
+import { CameraModeSwitcher } from './components/ui/CameraModeSwitcher';
 
 export function App() {
   // Global quick-close shortcut: pressing 'X' closes any active tab, modal, or machine inspection view
@@ -48,12 +50,24 @@ export function App() {
   }, []);
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-lab-dark select-none touch-none">
+    <main className="relative w-screen h-screen overflow-hidden bg-lab-bg font-sans select-none touch-none">
       {/* 3D WebGL Canvas Layer */}
       <CanvasContainer />
 
-      {/* 2D UI & HUD Overlay Layer */}
+      {/* Cluster 1 & 2: Floating Top Pills & Center Target Reticle */}
       <CrosshairHUD />
+
+      {/* Cluster 3: Unified Bottom Floating Dock (QuickStationBar | CameraModeSwitcher) */}
+      <div
+        data-testid="bottom-floating-dock"
+        className="pointer-events-none fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-[96vw]"
+      >
+        <div className="lab-glass pointer-events-auto rounded-full px-2 py-1 flex items-center gap-1 overflow-x-auto max-w-full">
+          <QuickStationBar embedded />
+          <span className="h-5 w-px bg-white/[0.1] mx-1 shrink-0" aria-hidden="true" />
+          <CameraModeSwitcher embedded />
+        </div>
+      </div>
 
       {/* Inspection Sidebar Knowledge Panel (Direct root mount for uninterrupted scroll & tab clicks) */}
       <KnowledgePanel />

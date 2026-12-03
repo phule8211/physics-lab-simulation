@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  CameraViewMode,
   ChillerStatus,
   EngineeringCameraTarget,
   GraphicsQuality,
@@ -25,6 +26,7 @@ import { createSopSlice, type SopSlice } from './slices/sopSlice';
 export type {
   StationId,
   MachineId,
+  CameraViewMode,
   GraphicsQuality,
   LabWorkspaceMode,
   EngineeringCameraTarget,

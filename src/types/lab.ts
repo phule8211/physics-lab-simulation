@@ -65,6 +65,9 @@ export type AppMode = 'WALKING' | 'TRANSITIONING' | 'INSPECTING';
 /** High-level laboratory workspace mode: direct engineering workstation, guided SOP training, or 3D walkthrough sandbox. */
 export type LabWorkspaceMode = 'engineering' | 'training_sop' | 'sandbox';
 
+/** Unified camera perspective mode usable across all workspace modes. */
+export type CameraViewMode = 'free' | 'doraemon_fpv' | 'doraemon_tpv';
+
 export interface EngineeringCameraTarget {
   position: [number, number, number];
   lookAt: [number, number, number];

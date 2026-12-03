@@ -439,6 +439,8 @@ function FullBodyDoraemon({
   tapProgress = 0,
 }: FullBodyDoraemonProps) {
   const rootRef = useRef<THREE.Group>(null);
+  const stanceGroupRef = useRef<THREE.Group>(null);
+  const tailGroupRef = useRef<THREE.Group>(null);
   const currentYawRef = useRef<number>(0);
 
   // Generate crisp 1024x1024 anime face texture
@@ -470,7 +472,7 @@ function FullBodyDoraemon({
     };
   }, [faceTexture, faceGeometry]);
 
-  // Dynamic waddling walk animations
+  // Dynamic waddling walk animations (per-frame idle bob & tail wiggle computed inside useFrame)
   const waddleAngle = isMoving ? Math.sin(walkCycle) * 0.08 : 0;
   const leftLegAngle = isMoving ? Math.sin(walkCycle) * 0.45 : 0;
   const rightLegAngle = isMoving ? -Math.sin(walkCycle) * 0.45 : 0;
@@ -478,12 +480,21 @@ function FullBodyDoraemon({
   const rightFootLift = isMoving ? Math.max(0, -Math.sin(walkCycle) * 0.035) : 0;
   const leftArmAngle = (isMoving ? -Math.sin(walkCycle) * 0.45 : 0) + tapProgress * 0.35;
   const rightArmAngle = (isMoving ? Math.sin(walkCycle) * 0.45 : 0) + tapProgress * 0.75;
-  const tailWiggle = isMoving ? Math.sin(walkCycle * 2) * 0.35 : Math.sin(Date.now() * 0.002) * 0.08;
-  const idleBob = Math.sin(Date.now() * 0.0025) * 0.005;
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     if (!rootRef.current) return;
     const dt = Math.min(delta, 0.1);
+    const elapsed = state.clock.getElapsedTime();
+
+    // Smooth 60 FPS idle breathing & tail wiggle (no Date.now() in render)
+    if (stanceGroupRef.current) {
+      stanceGroupRef.current.position.y = Math.sin(elapsed * 2.5) * 0.005;
+    }
+    if (tailGroupRef.current) {
+      tailGroupRef.current.rotation.y = isMoving
+        ? Math.sin(walkCycle * 2) * 0.35
+        : Math.sin(elapsed * 2.0) * 0.08;
+    }
 
     // Position Doraemon cleanly on the floor
     const eyeHeight = 1.7;
@@ -503,7 +514,7 @@ function FullBodyDoraemon({
   return (
     <group ref={rootRef} name="FullBodyDoraemon">
       {/* Bobbing & Waddling Stance Container */}
-      <group position={[0, idleBob, 0]} rotation={[0, 0, waddleAngle]}>
+      <group ref={stanceGroupRef} position={[0, 0, 0]} rotation={[0, 0, waddleAngle]}>
         {/* =====================================================================
             1. HEAD & ICONIC FACE (Đầu tròn xoe & Khuôn mặt Doraemon chuẩn anime)
            ===================================================================== */}
@@ -606,7 +617,7 @@ function FullBodyDoraemon({
           </group>
 
           {/* Red Round Tail on Back (Chiếc đuôi đỏ tròn xoe) */}
-          <group position={[0, -0.14, -0.27]} rotation={[0, tailWiggle, 0]}>
+          <group ref={tailGroupRef} position={[0, -0.14, -0.27]}>
             <mesh castShadow>
               <sphereGeometry args={[0.045, 20, 20]} />
               <meshStandardMaterial color="#ef4444" roughness={0.2} />
@@ -713,18 +724,36 @@ export function DoraemonPlayer() {
   const firstPersonGroupRef = useRef<THREE.Group>(null);
 
   const {
-    appMode,
+    cameraViewMode,
     mode,
+    activeStationId,
     heldItem,
     selectedMaterial,
-    isThirdPersonView,
+    isAnyModalOpen,
   } = useLabStore(
     useShallow((s) => ({
-      appMode: s.appMode,
+      cameraViewMode: s.cameraViewMode,
       mode: s.mode,
+      activeStationId: s.activeStationId,
       heldItem: s.heldItem,
       selectedMaterial: s.selectedMaterial,
-      isThirdPersonView: s.isThirdPersonView,
+      isAnyModalOpen:
+        s.isLandingPageOpen ||
+        s.isDesignModalOpen ||
+        s.isSpecimenModalOpen ||
+        s.isHelpModalOpen ||
+        s.isNpcDialogOpen ||
+        s.isChemicalModalOpen ||
+        s.isEquipmentModalOpen ||
+        s.isSinkModalOpen ||
+        s.isWorkbenchModalOpen ||
+        s.isSettingsModalOpen ||
+        s.isMaterialManagerOpen ||
+        s.isCalibrationModalOpen ||
+        s.isTestGridModalOpen ||
+        s.activeStationId !== null ||
+        s.mode === 'INSPECTING' ||
+        s.mode === 'TRANSITIONING',
     }))
   );
 
@@ -736,18 +765,25 @@ export function DoraemonPlayer() {
   const tapAnim = useRef(0);
   const prevTapTrigger = useRef(playerWorldState.handTapTrigger);
 
-  // Mouse click & KeyE tap animation on first-person paws / hands (Sandbox mode only)
+  // Mouse click & KeyE tap animation on first-person paws / hands when Doraemon view is active
   useEffect(() => {
-    if (appMode !== 'sandbox') return;
+    if (cameraViewMode === 'free') return;
 
     const handleMouseDown = (e: MouseEvent) => {
-      if (e.button === 0) {
+      if (e.button === 0 && !isAnyModalOpen) {
         tapAnim.current = 1.0;
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'KeyE') {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === 'KeyE' && !isAnyModalOpen) {
         tapAnim.current = 1.0;
       }
     };
@@ -758,11 +794,11 @@ export function DoraemonPlayer() {
       window.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [appMode]);
+  }, [cameraViewMode, isAnyModalOpen]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
-    const isVisible = appMode === 'sandbox' && mode === 'WALKING';
+    const isWalkable = mode === 'WALKING' && activeStationId === null;
 
     // Update walking cycle
     const isMoving =
@@ -787,9 +823,10 @@ export function DoraemonPlayer() {
 
     idleTime.current += dt;
 
-    // First-person viewmodel positioning (Only visible in first-person mode)
+    // First-person viewmodel positioning (hidden whenever any Modal is open or in INSPECTING)
     if (firstPersonGroupRef.current) {
-      const showFirstPersonHands = isVisible && !isThirdPersonView;
+      const showFirstPersonHands =
+        cameraViewMode === 'doraemon_fpv' && isWalkable && !isAnyModalOpen;
       firstPersonGroupRef.current.visible = showFirstPersonHands;
 
       if (showFirstPersonHands) {
@@ -822,7 +859,8 @@ export function DoraemonPlayer() {
     }
   });
 
-  const isVisible = appMode === 'sandbox' && mode === 'WALKING';
+  const isFullBodyVisible =
+    cameraViewMode === 'doraemon_tpv' && mode === 'WALKING' && activeStationId === null;
   const isMoving =
     keys.current.forward ||
     keys.current.backward ||
@@ -832,8 +870,8 @@ export function DoraemonPlayer() {
 
   return (
     <>
-      {/* 1. Full 3D Doraemon Character on Ground (Only active in Third-Person mode [Phím 9]) */}
-      {isVisible && isThirdPersonView && (
+      {/* 1. Full 3D Doraemon Character on Ground (Active in doraemon_tpv mode) */}
+      {isFullBodyVisible && (
         <FullBodyDoraemon
           walkCycle={walkCycle.current}
           isMoving={isMoving}

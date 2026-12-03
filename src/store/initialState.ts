@@ -1,4 +1,5 @@
 import {
+  CameraViewMode,
   GraphicsQuality,
   LabWorkspaceMode,
   MachineId,
@@ -94,6 +95,12 @@ export const getInitialAppMode = (): LabWorkspaceMode => {
   }
   return 'engineering';
 };
+
+/**
+ * Resolves the initial camera view mode ('free' in Engineering/SOP, 'doraemon_fpv' in Sandbox).
+ */
+export const getInitialCameraViewMode = (): CameraViewMode =>
+  getInitialAppMode() === 'sandbox' ? 'doraemon_fpv' : 'free';
 
 export const INITIAL_OPERATOR_PPE: OperatorPPE = {
   gogglesWavelength: '10600nm',

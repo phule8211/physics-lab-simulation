@@ -58,7 +58,7 @@ function FpsGovernor() {
 export function CanvasContainer() {
   const graphicsQuality = useLabStore((state) => state.graphicsQuality);
   const targetFps = useLabStore((state) => state.targetFps);
-  const appMode = useLabStore((state) => state.appMode);
+  const cameraViewMode = useLabStore((state) => state.cameraViewMode);
 
   useEffect(() => {
     return () => {
@@ -143,8 +143,8 @@ export function CanvasContainer() {
         {/* R2: First-Person Operator Hands HUD (Cleanroom ESD/Kevlar Gloves) */}
         <OperatorHandsHUD />
 
-        {/* Doraemon Player: Rendered exclusively in Sandbox 3D walkthrough mode */}
-        {appMode === 'sandbox' && <DoraemonPlayer />}
+        {/* Doraemon Player: Mounted whenever CameraViewMode uses Doraemon 1P or 3P */}
+        {cameraViewMode !== 'free' && <DoraemonPlayer />}
 
         {/* Cinematic Post-Processing: Adaptive Quality (Disabled on LOW, Light on MEDIUM, Full on HIGH) */}
         <PostProcessingEffects />

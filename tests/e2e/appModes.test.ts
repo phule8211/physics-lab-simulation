@@ -15,8 +15,10 @@ import { LabWorkspaceMode, useLabStore } from '../../src/store/useLabStore';
 import { STATIONS as LAB_STATIONS } from '../../src/data/labConfig';
 import { SECOND_FLOOR_STATIONS } from '../../src/data/staircaseConfig';
 import { QuickStationBar } from '../../src/components/ui/QuickStationBar';
+import { CameraModeSwitcher } from '../../src/components/ui/CameraModeSwitcher';
 import { CatHandsDropdown } from '../../src/components/ui/CatHandsDropdown';
 import { PhanulabLandingPage } from '../../src/components/ui/PhanulabLandingPage';
+import { LoadingScreen } from '../../src/components/ui/LoadingScreen';
 import { SettingsModal } from '../../src/components/ui/SettingsModal';
 import { CrosshairHUD } from '../../src/components/ui/CrosshairHUD';
 import { CanvasContainer } from '../../src/components/3d/CanvasContainer';
@@ -192,6 +194,9 @@ export function registerAppModesTests(): void {
       expect(engHudHtml.includes('Xem Doraemon 3D')).toBe(false);
       expect(engHudHtml.includes('CAD/CAM DIRECT')).toBeTruthy();
       expect(engHudHtml.includes('Engineering')).toBeTruthy();
+      expect(engHudHtml.includes('>Eng<')).toBeTruthy();
+      expect(engBarHtml.includes('>CO₂<')).toBeTruthy();
+      expect(engBarHtml.includes('>Đo<')).toBeTruthy();
 
       // Landing Page renders all 3 mode cards cleanly; SettingsModal renders cleanly without throwing
       useLabStore.setState({ isLandingPageOpen: true });
@@ -267,6 +272,77 @@ export function registerAppModesTests(): void {
         expect(Number.isFinite(clampedZ)).toBeTruthy();
       }
 
+      store.setAppMode('engineering');
+      store.closeActiveLabUI();
+    });
+
+    it('M6: Synchronizes cameraViewMode <-> isThirdPersonView across all modes and renders CameraModeSwitcher', () => {
+      const store = useLabStore.getState();
+
+      // Default in Engineering is 'free'
+      store.setAppMode('engineering');
+      expect(useLabStore.getState().cameraViewMode).toBe('free');
+      expect(useLabStore.getState().isThirdPersonView).toBe(false);
+
+      // Cycle: free -> doraemon_fpv -> doraemon_tpv -> free (usable directly inside Engineering/SOP)
+      store.cycleCameraViewMode();
+      expect(useLabStore.getState().cameraViewMode).toBe('doraemon_fpv');
+      expect(useLabStore.getState().isThirdPersonView).toBe(false);
+
+      store.cycleCameraViewMode();
+      expect(useLabStore.getState().cameraViewMode).toBe('doraemon_tpv');
+      expect(useLabStore.getState().isThirdPersonView).toBe(true);
+
+      store.cycleCameraViewMode();
+      expect(useLabStore.getState().cameraViewMode).toBe('free');
+      expect(useLabStore.getState().isThirdPersonView).toBe(false);
+
+      // Legacy toggleThirdPersonView stays two-way synchronized with cameraViewMode
+      store.setAppMode('sandbox');
+      expect(useLabStore.getState().cameraViewMode).toBe('doraemon_fpv');
+      store.toggleThirdPersonView();
+      expect(useLabStore.getState().isThirdPersonView).toBe(true);
+      expect(useLabStore.getState().cameraViewMode).toBe('doraemon_tpv');
+      store.toggleThirdPersonView();
+      expect(useLabStore.getState().isThirdPersonView).toBe(false);
+      expect(useLabStore.getState().cameraViewMode).toBe('doraemon_fpv');
+
+      // CameraModeSwitcher segmented pill markup & data-testid validation
+      const switcherHtml = renderToStaticMarkup(React.createElement(CameraModeSwitcher));
+      expect(switcherHtml.includes('data-testid="camera-mode-switcher"')).toBe(true);
+      expect(switcherHtml.includes('data-testid="camera-mode-free"')).toBe(true);
+      expect(switcherHtml.includes('data-testid="camera-mode-doraemon-fpv"')).toBe(true);
+      expect(switcherHtml.includes('data-testid="camera-mode-doraemon-tpv"')).toBe(true);
+      expect(switcherHtml.includes('Tự do')).toBe(true);
+      expect(switcherHtml.includes('1P')).toBe(true);
+      expect(switcherHtml.includes('3P')).toBe(true);
+      expect(switcherHtml.includes('Doraemon 1P')).toBe(true);
+      expect(switcherHtml.includes('Doraemon 3P')).toBe(true);
+
+      // Minimalist Top Bar, Bottom QuickStationBar & Collapsed SOP/FPS pills render cleanly
+      store.setAppMode('training_sop');
+      const sopBarHtml = renderToStaticMarkup(React.createElement(QuickStationBar));
+      expect(sopBarHtml.includes('station-pill-co2')).toBe(true);
+      expect(sopBarHtml.includes('station-pill-cad')).toBe(true);
+      expect(sopBarHtml.includes('station-pill-metrology')).toBe(true);
+
+      // Minimalist Landing Page cards, camera toggle & sleek LoadingScreen render cleanly
+      useLabStore.setState({ isLandingPageOpen: true });
+      const landingMinimalHtml = renderToStaticMarkup(React.createElement(PhanulabLandingPage));
+      expect(landingMinimalHtml.includes('data-testid="landing-mode-engineering"')).toBe(true);
+      expect(landingMinimalHtml.includes('data-testid="landing-mode-training-sop"')).toBe(true);
+      expect(landingMinimalHtml.includes('data-testid="landing-mode-sandbox"')).toBe(true);
+      expect(landingMinimalHtml.includes('data-testid="landing-enter-btn"')).toBe(true);
+      expect(landingMinimalHtml.includes('data-testid="landing-cam-free"')).toBe(true);
+      expect(landingMinimalHtml.includes('data-testid="landing-cam-doraemon"')).toBe(true);
+      expect(landingMinimalHtml.includes('CAD/CAM')).toBe(true);
+
+      const loadingHtml = renderToStaticMarkup(React.createElement(LoadingScreen));
+      expect(loadingHtml.includes('role="progressbar"')).toBe(true);
+      expect(loadingHtml.includes('PHANULAB')).toBe(true);
+      expect(loadingHtml.includes('%')).toBe(true);
+
+      // Clean up back to engineering defaults
       store.setAppMode('engineering');
       store.closeActiveLabUI();
     });
