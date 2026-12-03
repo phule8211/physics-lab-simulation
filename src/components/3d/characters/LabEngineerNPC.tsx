@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useLabStore } from '../../../store/useLabStore';
 import { MachineId } from '../../../types/lab';
+import { ProximityGroup } from '../utils/ProximityHtmlLabel';
 
 interface LabEngineerNPCProps {
   position?: [number, number, number];
@@ -481,16 +482,17 @@ export function LabEngineerNPC({
             <torusGeometry args={[0.135, 0.008, 8, 24]} />
           </mesh>
 
-          {/* Wavelength Rating Micro-Badge */}
-          <SafeText
-            position={[0, 0.045, 0.02]}
-            fontSize={0.02}
-            color="#38bdf8"
-            anchorX="center"
-            anchorY="middle"
-          >
-            {goggleOpticalConfig.wavelengthLabel}
-          </SafeText>
+          {/* Wavelength Rating Micro-Badge shown nearby */}
+          <ProximityGroup position={[0, 0.045, 0.02]} maxDistance={3.2}>
+            <SafeText
+              fontSize={0.018}
+              color="#38bdf8"
+              anchorX="center"
+              anchorY="middle"
+            >
+              {goggleOpticalConfig.wavelengthLabel}
+            </SafeText>
+          </ProximityGroup>
         </group>
       </group>
     </group>

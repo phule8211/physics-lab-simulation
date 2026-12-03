@@ -1,10 +1,10 @@
 import React, { useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
 import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../../store/useLabStore';
-import { Zap, Power } from 'lucide-react';
+import { Zap } from 'lucide-react';
+import { ProximityHtmlLabel } from '../utils/ProximityHtmlLabel';
 
 interface BaseBreakerBoxProps {
   position?: [number, number, number];
@@ -184,54 +184,19 @@ function BaseIndustrialBreakerBox({
         />
       </mesh>
 
-      {/* 4. Floating 3D Interactive HUD */}
-      <Html position={[0, 0.38, 0.12]} center distanceFactor={7} style={{ pointerEvents: 'none' }}>
-        <div
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggle();
-          }}
-          className="cursor-pointer pointer-events-auto transition-all duration-200 transform hover:scale-105 select-none"
-        >
-          <div
-            className={`glass-panel px-2.5 py-1.5 rounded-xl border shadow-xl backdrop-blur-md flex items-center space-x-2 whitespace-nowrap bg-slate-950/90 ${
-              isOn
-                ? 'border-emerald-500/70 hover:border-emerald-400 hover:shadow-emerald-500/30'
-                : 'border-rose-500/70 hover:border-rose-400 hover:shadow-rose-500/30'
-            }`}
-          >
-            <div
-              className={`w-6 h-6 rounded-full border flex items-center justify-center flex-shrink-0 ${
-                isOn
-                  ? 'bg-emerald-500/20 border-emerald-500/70 text-emerald-400 animate-pulse'
-                  : 'bg-rose-500/20 border-rose-500/70 text-rose-400'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5" />
-            </div>
-
-            <div className="flex flex-col text-left">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-[11px] font-bold text-white tracking-wide">
-                  {code}
-                </span>
-                <span
-                  className={`text-[9px] font-semibold px-1 py-0.2 rounded-full ${
-                    isOn
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                      : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                  }`}
-                >
-                  {isOn ? 'ON' : 'OFF'}
-                </span>
-              </div>
-              <span className="text-[9px] text-slate-300">
-                {title}
-              </span>
-            </div>
-          </div>
-        </div>
-      </Html>
+      {/* 4. Proximity Interactive Pill HUD */}
+      <ProximityHtmlLabel
+        position={[0, 0.38, 0.12]}
+        hovered={hovered}
+        icon={<Zap className="w-3.5 h-3.5" />}
+        label={code}
+        status={isOn ? 'ON' : 'OFF'}
+        accentColor={isOn ? 'emerald' : 'rose'}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+      />
     </group>
   );
 }

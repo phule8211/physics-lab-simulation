@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { PHYSICS_DATA } from '../../data/physicsData';
 import { STATIONS } from '../../data/labConfig';
-import { InfoTab } from '../../types/lab';
+import { InfoTab, MachineId } from '../../types/lab';
 import { MaterialType, resolveMaterialItem, getAllMaterialItems } from '../../data/materialsConfig';
 import { SpectrumVisualizer } from './SpectrumVisualizer';
 import { AbsorptionCurvesChart } from './AbsorptionCurvesChart';
@@ -27,10 +27,10 @@ import {
   Scan,
   Eye,
   ChevronRight,
-  ChevronLeft,
   BookOpen,
   PanelRightClose,
 } from 'lucide-react';
+import { LabAccordionItem, SegmentedTabs } from './primitives/LabUI';
 
 function formatFormula(raw: string) {
   if (!raw) return '';
@@ -173,7 +173,9 @@ function renderFractionFormula(raw: string): React.ReactNode {
   );
 }
 
-export function KnowledgePanel() {
+export function KnowledgePanel({
+  previewStationId = null,
+}: { previewStationId?: MachineId | null } = {}) {
   const {
     activeStationId,
     activeTab,
@@ -196,7 +198,6 @@ export function KnowledgePanel() {
     hoveredComponentId,
     setHoveredComponentId,
     isKnowledgePanelCollapsed,
-    toggleKnowledgePanelCollapsed,
     setKnowledgePanelCollapsed,
   } = useLabStore(
     useShallow((s) => ({
@@ -221,51 +222,49 @@ export function KnowledgePanel() {
       hoveredComponentId: s.hoveredComponentId,
       setHoveredComponentId: s.setHoveredComponentId,
       isKnowledgePanelCollapsed: s.isKnowledgePanelCollapsed,
-      toggleKnowledgePanelCollapsed: s.toggleKnowledgePanelCollapsed,
       setKnowledgePanelCollapsed: s.setKnowledgePanelCollapsed,
     }))
   );
 
-  // Ensure pointer lock is released when entering station inspection so user has cursor to scroll & click tabs
   React.useEffect(() => {
-    if (activeStationId && document.pointerLockElement) {
+    if (activeStationId && typeof document !== 'undefined' && document.pointerLockElement) {
       document.exitPointerLock();
     }
   }, [activeStationId]);
 
-  if (!activeStationId) return null;
+  const resolvedStationId = previewStationId ?? activeStationId;
+  if (!resolvedStationId) return null;
 
-  const data = PHYSICS_DATA[activeStationId];
+  const data = PHYSICS_DATA[resolvedStationId];
   if (!data) return null;
-  const stationConfig = STATIONS[activeStationId];
+  const stationConfig = STATIONS[resolvedStationId];
 
-  // If collapsed: show compact, unobtrusive floating button to reopen anytime
-  if (isKnowledgePanelCollapsed) {
+  // If collapsed: show compact unobtrusive pill aligned cleanly above the right drawer
+  if (isKnowledgePanelCollapsed && !previewStationId) {
     return (
-      <div className="pointer-events-auto fixed top-20 right-4 z-50 flex items-center gap-2 animate-in fade-in slide-in-from-right-4 duration-200">
+      <div className="pointer-events-auto fixed top-[4.1rem] right-[5.75rem] z-30 flex items-center animate-in fade-in slide-in-from-right-4 duration-200">
         <button
           onClick={() => setKnowledgePanelCollapsed(false)}
-          className="flex items-center space-x-2 px-3.5 py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-lab-cyan border border-lab-cyan/50 shadow-2xl shadow-cyan-950/60 backdrop-blur-xl transition-all duration-200 hover:scale-105 active:scale-95 group cursor-pointer"
-          title="Mở lại bảng thông tin lý thuyết & cấu tạo máy [Phím Tab]"
+          className="lab-pill flex items-center gap-1.5 px-2.5 py-1 rounded-full text-lab-accent hover:border-lab-accent/50 transition-all duration-150 group cursor-pointer"
+          title="Mở bảng thông tin lý thuyết & cấu tạo máy [Phím Tab]"
         >
-          <BookOpen className="w-4 h-4 text-lab-cyan group-hover:rotate-6 transition-transform" />
-          <span className="text-xs font-bold text-white tracking-wide">
+          <BookOpen className="w-3.5 h-3.5 text-lab-accent" />
+          <span className="text-[11px] font-medium text-white">
             {stationConfig?.shortName || data.title}
           </span>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-800 text-cyan-300">
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/[0.06] text-slate-300">
             Tab
           </span>
-          <ChevronLeft className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-300 group-hover:-translate-x-0.5 transition-transform" />
         </button>
       </div>
     );
   }
 
-  const tabs: { id: InfoTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'PHYSICS_PRINCIPLE', label: 'Nguyên Lý Hoạt Động', icon: Zap },
-    { id: 'COMPONENTS', label: 'Cấu Tạo Bộ Phận', icon: Layers },
-    { id: 'OVERVIEW', label: 'Phân Loại & So Sánh', icon: Sliders },
-    { id: 'SAFETY', label: 'Vật Liệu & An Toàn', icon: ShieldAlert },
+  const tabs: { id: InfoTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'PHYSICS_PRINCIPLE', label: 'Nguyên lý', icon: <Zap className="w-3.5 h-3.5" /> },
+    { id: 'COMPONENTS', label: 'Cấu tạo', icon: <Layers className="w-3.5 h-3.5" /> },
+    { id: 'OVERVIEW', label: 'Phân loại', icon: <Sliders className="w-3.5 h-3.5" /> },
+    { id: 'SAFETY', label: 'An toàn', icon: <ShieldAlert className="w-3.5 h-3.5" /> },
   ];
 
   return (
@@ -275,397 +274,327 @@ export function KnowledgePanel() {
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      className="pointer-events-auto fixed inset-y-0 right-0 w-full md:w-[540px] lg:w-[620px] z-50 flex flex-col bg-slate-900/95 backdrop-blur-2xl border-l border-slate-700/80 shadow-2xl text-slate-100 animate-in slide-in-from-right duration-300 select-text"
+      className="pointer-events-auto fixed inset-y-0 right-0 w-full md:w-[500px] lg:w-[560px] z-50 flex flex-col lab-glass border-l border-white/10 shadow-2xl text-slate-100 animate-in slide-in-from-right duration-300 select-text"
     >
-      {/* Quick Collapse Tab Handle on left border */}
+      {/* Quick Collapse Tab Handle */}
       <button
+        type="button"
         onClick={() => setKnowledgePanelCollapsed(true)}
-        className="absolute -left-9 top-24 z-50 p-2 rounded-l-xl bg-slate-900/95 hover:bg-slate-800 text-slate-400 hover:text-cyan-300 border-l border-y border-slate-700/80 shadow-xl backdrop-blur-xl transition-all duration-150 cursor-pointer flex items-center justify-center group"
-        title="Thu gọn bảng thông tin để xem rõ máy cắt [Phím Tab]"
+        className="absolute -left-9 top-24 z-50 p-2 rounded-l-xl lab-glass text-slate-400 hover:text-lab-accent border-r-0 transition-all duration-150 cursor-pointer flex items-center justify-center group"
+        title="Thu gọn bảng [Tab]"
         aria-label="Thu gọn bảng thông tin"
       >
         <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
       </button>
 
-      {/* =========================================================================
-          1. HEADER
-         ========================================================================= */}
-      <header className="p-5 border-b border-slate-800 bg-slate-950/60 relative flex-shrink-0">
-        {/* Top Badges */}
-        <div className="flex flex-wrap items-center gap-2 mb-2 pr-36 sm:pr-40">
-          <span
-            className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full border"
-            style={{
-              borderColor: `${data.accentColor}60`,
-              backgroundColor: `${data.accentColor}15`,
-              color: data.accentColor,
-            }}
-          >
-            {data.wavelengthBadge}
-          </span>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700">
-            {data.categoryBadge}
-          </span>
+      {/* Header */}
+      <header className="px-4 py-3.5 border-b border-white/[0.08] bg-white/[0.02] flex-shrink-0 space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border"
+                style={{
+                  borderColor: `${data.accentColor}55`,
+                  backgroundColor: `${data.accentColor}15`,
+                  color: data.accentColor,
+                }}
+              >
+                {data.wavelengthBadge}
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] text-slate-300 border border-white/10">
+                {data.categoryBadge}
+              </span>
+            </div>
+            <h2 className="text-base font-display font-semibold tracking-tight text-white truncate">
+              {data.title}
+            </h2>
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono truncate">
+              <Bookmark className="w-3 h-3 text-lab-accent flex-shrink-0" />
+              <span className="truncate">{data.inventorInfo}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => setKnowledgePanelCollapsed(true)}
+              className="px-2 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-lab-accent border border-white/10 flex items-center gap-1 text-[11px] font-medium transition-colors"
+              title="Thu gọn [Tab]"
+            >
+              <PanelRightClose className="w-3.5 h-3.5 text-lab-accent" />
+              <kbd className="text-[10px] font-mono text-slate-400">Tab</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => useLabStore.getState().closeActiveLabUI()}
+              className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/10 transition-colors"
+              aria-label="Đóng bảng kiến thức"
+              title="Đóng (ESC)"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Title & Subtitle */}
-        <h2 className="text-xl font-bold tracking-tight text-white mb-1 pr-28">
-          {data.title}
-        </h2>
-        <p className="text-xs text-lab-muted leading-relaxed">
-          {data.subtitle}
-        </p>
-
-        {/* Inventor Info */}
-        <div className="mt-2.5 flex items-center space-x-1.5 text-[11px] text-slate-400 font-mono">
-          <Bookmark className="w-3.5 h-3.5 text-lab-cyan flex-shrink-0" />
-          <span>{data.inventorInfo}</span>
-        </div>
-
-        {/* Header Action Buttons: Collapse [Tab] + Close [ESC/X] */}
-        <div className="absolute top-4 right-4 flex items-center space-x-2">
-          {/* Collapse Button (stays in machine inspection) */}
-          <button
-            onClick={() => setKnowledgePanelCollapsed(true)}
-            className="px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 transition-all duration-150 border border-slate-700 hover:border-cyan-500/50 flex items-center space-x-1.5 text-xs font-medium cursor-pointer"
-            title="Thu gọn bảng thông tin để quan sát mô phỏng 3D [Phím Tab]"
-          >
-            <PanelRightClose className="w-4 h-4 text-cyan-400" />
-            <span className="hidden sm:inline">Thu gọn</span>
-            <kbd className="text-[10px] font-mono px-1 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
-              Tab
-            </kbd>
-          </button>
-
-          {/* Close & Exit to Workshop Button */}
-          <button
-            onClick={() => {
-              useLabStore.getState().closeActiveLabUI();
-            }}
-            className="p-1.5 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 transition-all duration-150 border border-slate-700 hover:border-rose-500/50 cursor-pointer"
-            aria-label="Đóng bảng kiến thức và quay lại xưởng (Phím X / ESC)"
-            title="Quay lại xưởng (X / ESC)"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Toggle Simulation Run */}
-        <div className="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-800/60">
-          <div className="flex items-center space-x-2 text-xs text-slate-300">
-            <span className="w-2 h-2 rounded-full animate-ping bg-emerald-400" />
-            <span>Trạng thái mô phỏng 3D:</span>
-            <span className="font-semibold text-emerald-400">
-              {isMachineRunning ? 'Đang hoạt động' : 'Tạm dừng'}
+        {/* Simulation control row + Segmented tabs */}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+          <div className="flex items-center gap-1.5 text-[11px] font-mono">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isMachineRunning ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+              }`}
+            />
+            <span className={isMachineRunning ? 'text-emerald-300' : 'text-slate-400'}>
+              {isMachineRunning ? 'Mô phỏng chạy' : 'Tạm dừng'}
             </span>
           </div>
 
           <button
+            type="button"
             onClick={toggleMachineRunning}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all duration-200 border ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 border transition-colors ${
               isMachineRunning
-                ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20'
-                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-400/30 hover:bg-amber-500/25'
+                : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/25'
             }`}
           >
-            {isMachineRunning ? (
-              <>
-                <Pause className="w-3.5 h-3.5" />
-                <span>Tạm dừng máy</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5" />
-                <span>Kích hoạt tia laser</span>
-              </>
-            )}
+            {isMachineRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>{isMachineRunning ? 'Tạm dừng' : 'Kích hoạt'}</span>
           </button>
         </div>
+
+        <SegmentedTabs
+          tabs={tabs}
+          activeTab={activeTab}
+          onChange={(t) => setActiveTab(t)}
+          size="sm"
+          fullWidth
+        />
       </header>
 
-      {/* =========================================================================
-          2. TAB NAVIGATION
-         ========================================================================= */}
-      <nav
-        aria-label="Điều hướng tab nội dung"
-        className="flex border-b border-slate-800 bg-slate-900/90 px-3 py-1.5 flex-shrink-0 overflow-x-auto gap-1"
-      >
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center space-x-2 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all duration-200 ${
-                isActive
-                  ? 'bg-lab-cyan/15 text-lab-cyan border border-lab-cyan/40 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
-              }`}
-            >
-              <Icon className="w-4 h-4 flex-shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* =========================================================================
-          3. SCROLLABLE TAB CONTENT AREA
-         ========================================================================= */}
+      {/* Scrollable Body */}
       <div
-        className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-6 text-sm scrollbar-thin scrollbar-thumb-slate-700 hover:scrollbar-thumb-slate-600 scrollbar-track-slate-900/60"
+        className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 text-sm"
         onWheel={(e) => e.stopPropagation()}
       >
-        {/* =====================================================================
-            TAB 1: NGUYÊN LÝ HOẠT ĐỘNG (PHYSICS_PRINCIPLE)
-           ===================================================================== */}
+        {/* TAB 1: PHYSICS PRINCIPLE */}
         {activeTab === 'PHYSICS_PRINCIPLE' && (
-          <div className="space-y-6">
-            {/* Core Concept Box */}
-            <section className="bg-slate-800/50 rounded-2xl p-4 border border-slate-700/60">
-              <div className="flex items-center space-x-2 text-lab-cyan font-bold text-xs uppercase tracking-wider mb-2">
-                <Atom className="w-4 h-4" />
-                <span>Nguyên Lý Cốt Lõi</span>
+          <div className="space-y-3">
+            <section className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-1.5">
+              <div className="flex items-center gap-1.5 text-lab-accent font-mono text-[10px] uppercase tracking-wider font-semibold">
+                <Atom className="w-3.5 h-3.5" />
+                <span>Nguyên lý cốt lõi</span>
               </div>
-              <p className="text-slate-200 text-xs sm:text-sm leading-relaxed">
+              <p className="text-slate-200 text-xs leading-relaxed">
                 {formatPhysicsText(data.principles.coreConcept)}
               </p>
             </section>
 
-            {/* Gas Mixture or Medium if applicable */}
-            {data.principles.gasMixtureOrMedium && (
-              <section className="space-y-3">
-                <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-                  <span className="w-1.5 h-4 bg-lab-cyan rounded-full" />
-                  <span>{formatPhysicsText(data.principles.gasMixtureOrMedium.title)}</span>
-                </h3>
+            <SpectrumVisualizer activeId={resolvedStationId} />
 
-                <div className="grid gap-2.5">
+            {data.principles.gasMixtureOrMedium && (
+              <LabAccordionItem
+                title={formatPhysicsText(data.principles.gasMixtureOrMedium.title)}
+                badge={
+                  <span className="text-[10px] font-mono tabular-nums text-slate-400">
+                    {data.principles.gasMixtureOrMedium.items.length}
+                  </span>
+                }
+                defaultOpen={true}
+              >
+                <div className="grid gap-2 pt-1">
                   {data.principles.gasMixtureOrMedium.items.map((item, idx) => (
                     <div
                       key={idx}
-                      className="bg-slate-950/40 p-3.5 rounded-xl border border-slate-800 flex flex-col space-y-1"
+                      className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06] space-y-0.5"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white text-xs sm:text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-white text-xs">
                           {formatPhysicsText(item.name)}
                         </span>
                         {item.percentage && (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-lab-cyan/10 text-lab-cyan border border-lab-cyan/30">
+                          <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">
                             {item.percentage}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-300 leading-relaxed">
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
                         {formatPhysicsText(item.role)}
                       </p>
                     </div>
                   ))}
                 </div>
-              </section>
+              </LabAccordionItem>
             )}
 
-            {/* 4-Step Energy Cycle */}
-            <section className="space-y-3">
-              <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-                <span className="w-1.5 h-4 bg-lab-violet rounded-full" />
-                <span>Chu Trình Năng Lượng & Cơ Chế Phát Xạ</span>
-              </h3>
-
-              <div className="space-y-3">
+            <LabAccordionItem
+              title="Chu trình năng lượng & phát xạ"
+              subtitle={`${data.principles.energyCycleSteps.length} bước`}
+              defaultOpen={false}
+            >
+              <div className="space-y-2.5 pt-1">
                 {data.principles.energyCycleSteps.map((step) => (
                   <div
                     key={step.step}
-                    className="p-4 rounded-xl bg-slate-950/50 border border-slate-800/80 hover:border-slate-700 transition-all duration-200"
+                    className="p-3 rounded-lg bg-white/[0.02] border border-white/[0.06] space-y-1.5"
                   >
-                    <div className="flex items-center space-x-2.5 mb-1.5">
-                      <span className="w-5 h-5 rounded-full bg-lab-cyan/20 border border-lab-cyan/40 text-lab-cyan font-mono text-xs flex items-center justify-center font-bold">
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 font-mono text-[11px] flex items-center justify-center font-bold">
                         {step.step}
                       </span>
-                      <h4 className="font-bold text-white text-xs sm:text-sm">
+                      <h4 className="font-semibold text-white text-xs">
                         {formatPhysicsText(step.name)}
                       </h4>
                     </div>
-
-                    <p className="text-xs text-slate-300 leading-relaxed pl-7">
+                    <p className="text-[11px] text-slate-300 leading-relaxed pl-7">
                       {formatPhysicsText(step.description)}
                     </p>
-
                     {step.formula && (
-                      <div className="mt-2.5 ml-7 p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 font-mono text-xs text-lab-cyan/95 overflow-x-auto shadow-inner flex items-center">
-                        <span className="text-slate-500 select-none mr-2 font-bold flex-shrink-0">fx =</span>
-                        <div className="overflow-x-auto py-1">
-                          {renderFractionFormula(step.formula)}
-                        </div>
+                      <div className="ml-7 p-2 rounded-lg bg-slate-950/80 border border-white/[0.06] font-mono text-xs text-cyan-200 overflow-x-auto flex items-center">
+                        <span className="text-slate-500 select-none mr-2 font-bold">fx =</span>
+                        <div className="overflow-x-auto">{renderFractionFormula(step.formula)}</div>
                       </div>
                     )}
                   </div>
                 ))}
               </div>
-            </section>
+            </LabAccordionItem>
 
-            {/* Wavelength Interaction Detail */}
-            <section className="p-4 rounded-xl bg-cyan-950/20 border border-cyan-800/40 text-xs leading-relaxed text-cyan-200">
-              <div className="flex items-center space-x-2 font-bold mb-1.5 text-cyan-400">
-                <Info className="w-4 h-4" />
-                <span>Đặc Tính Bước Sóng & Tương Tác Vật Liệu</span>
-              </div>
-              <p>{formatPhysicsText(data.principles.wavelengthDetails)}</p>
-            </section>
-
-            {/* Interactive Electromagnetic Spectrum Visualizer */}
-            <SpectrumVisualizer activeId={activeStationId} />
+            <LabAccordionItem
+              title="Đặc tính bước sóng & vật liệu"
+              icon={<Info className="w-3.5 h-3.5 text-cyan-300" />}
+              defaultOpen={false}
+            >
+              <p className="text-xs text-slate-300 leading-relaxed pt-1">
+                {formatPhysicsText(data.principles.wavelengthDetails)}
+              </p>
+            </LabAccordionItem>
           </div>
         )}
 
-        {/* =====================================================================
-            TAB 2: CẤU TẠO CHI TIẾT BỘ PHẬN (COMPONENTS) - X-RAY ANATOMY MODE
-           ===================================================================== */}
+        {/* TAB 2: COMPONENTS + X-RAY ANATOMY */}
         {activeTab === 'COMPONENTS' && (
-          <div className="space-y-5">
-            {/* X-Ray Anatomy Mode Interactive Banner */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-cyan-950/60 to-slate-900 border border-cyan-500/40 flex items-center justify-between shadow-xl">
-              <div className="flex items-center space-x-2.5">
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center border transition-all ${
-                  isXRayMode ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 animate-pulse' : 'bg-slate-800 border-slate-700 text-slate-400'
-                }`}>
+          <div className="space-y-3">
+            <div className="p-3 rounded-xl bg-cyan-500/[0.07] border border-cyan-400/25 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center border flex-shrink-0 ${
+                    isXRayMode
+                      ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 animate-pulse'
+                      : 'bg-white/[0.04] border-white/10 text-slate-400'
+                  }`}
+                >
                   <Scan className="w-4 h-4" />
                 </div>
-                <div>
-                  <span className="text-xs font-bold text-white flex items-center space-x-1.5">
-                    <span>Chế Độ Giải Phẫu Máy (X-Ray View)</span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">3D</span>
-                  </span>
-                  <span className="text-[11px] text-cyan-200 block">
-                    {isXRayMode ? 'Vỏ máy đang trong suốt • Rê chuột vào linh kiện bên dưới để soi vị trí 3D' : 'Vỏ máy đóng kín • Bấm nút bên cạnh để xem quang học bên trong'}
-                  </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white flex items-center gap-1.5">
+                    <span>Giải phẫu X-Ray 3D</span>
+                  </div>
+                  <div className="text-[10px] text-cyan-200/80 truncate">
+                    {isXRayMode ? 'Rê chuột vào linh kiện để soi 3D' : 'Bật để nhìn thấu buồng máy'}
+                  </div>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={toggleXRayMode}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all border active:scale-95 flex items-center space-x-1.5 ${
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold border transition-colors flex items-center gap-1 flex-shrink-0 ${
                   isXRayMode
-                    ? 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 border-cyan-300 shadow-md shadow-cyan-950/50'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                    ? 'bg-lab-accent text-slate-950 border-cyan-300'
+                    : 'bg-white/[0.05] text-slate-300 border-white/10 hover:bg-white/[0.1]'
                 }`}
-                title="Bật / tắt chế độ nhìn xuyên thấu buồng máy 3D"
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>{isXRayMode ? 'BẬT X-RAY' : 'TẮT'}</span>
+                <span>{isXRayMode ? 'BẬT' : 'TẮT'}</span>
               </button>
             </div>
 
             {data.components.map((group, groupIndex) => (
-              <section key={groupIndex} className="space-y-3">
-                <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-                  <span className="w-1.5 h-4 bg-lab-amber rounded-full" />
-                  <span>{group.category}</span>
-                </h3>
-
-                <div className="space-y-2.5">
+              <LabAccordionItem
+                key={groupIndex}
+                title={group.category}
+                badge={
+                  <span className="text-[10px] font-mono tabular-nums text-slate-400">
+                    {group.parts.length}
+                  </span>
+                }
+                defaultOpen={groupIndex === 0}
+              >
+                <div className="space-y-2 pt-1">
                   {group.parts.map((part, partIndex) => {
-                    const isHovered = hoveredComponentId === part.name || hoveredComponentId === part.englishName;
+                    const isHovered =
+                      hoveredComponentId === part.name || hoveredComponentId === part.englishName;
 
                     return (
                       <div
                         key={partIndex}
                         onMouseEnter={() => setHoveredComponentId(part.name)}
                         onMouseLeave={() => setHoveredComponentId(null)}
-                        className={`p-3.5 rounded-xl border transition-all duration-200 space-y-1.5 cursor-pointer ${
+                        className={`p-3 rounded-lg border transition-all duration-150 space-y-1 cursor-pointer ${
                           isHovered
-                            ? 'bg-cyan-950/50 border-cyan-400 shadow-lg shadow-cyan-950/50 ring-1 ring-cyan-400/60 scale-[1.01]'
-                            : 'bg-slate-950/40 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/50'
+                            ? 'bg-cyan-500/15 border-cyan-400 ring-1 ring-cyan-400/50'
+                            : 'bg-white/[0.02] border-white/[0.06] hover:border-white/20'
                         }`}
                       >
                         <div className="flex flex-wrap items-baseline justify-between gap-1">
-                          <span className={`font-bold text-xs sm:text-sm ${isHovered ? 'text-cyan-300' : 'text-white'}`}>
+                          <span className={`font-semibold text-xs ${isHovered ? 'text-cyan-300' : 'text-white'}`}>
                             {part.name}
                           </span>
-                          <span className="text-[11px] font-mono text-slate-400">
-                            {part.englishName}
-                          </span>
+                          <span className="text-[10px] font-mono text-slate-400">{part.englishName}</span>
                         </div>
-
-                        <p className="text-xs text-slate-300 leading-relaxed">
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
                           {formatPhysicsText(part.description)}
                         </p>
-
-                        <div className="pt-1.5 flex items-center justify-between text-[11px] font-mono border-t border-slate-800/60">
-                          {part.materialOrSpec ? (
-                            <div className="text-lab-cyan">
-                              <span className="text-slate-400 font-sans">Quy cách: </span>
-                              <span>{formatPhysicsText(part.materialOrSpec)}</span>
-                            </div>
-                          ) : (
-                            <span />
-                          )}
-
-                          {isHovered ? (
-                            <span className="text-cyan-300 font-bold flex items-center space-x-1 animate-pulse">
-                              <span>⚡ ĐANG PHÁT SÁNG TRONG MÁY 3D</span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-500 text-[10px] flex items-center space-x-1">
-                              <span>Rê chuột để soi 3D</span>
-                            </span>
-                          )}
+                        <div className="pt-1 flex items-center justify-between text-[10px] font-mono border-t border-white/[0.06]">
+                          <span className="text-cyan-300 truncate">
+                            {part.materialOrSpec ? formatPhysicsText(part.materialOrSpec) : '—'}
+                          </span>
+                          <span className={isHovered ? 'text-cyan-300 font-semibold' : 'text-slate-500'}>
+                            {isHovered ? 'Đang soi 3D' : 'Rê chuột soi 3D'}
+                          </span>
                         </div>
                       </div>
                     );
                   })}
                 </div>
-              </section>
+              </LabAccordionItem>
             ))}
           </div>
         )}
 
-        {/* =====================================================================
-            TAB 3: PHÂN LOẠI & SO SÁNH (OVERVIEW)
-           ===================================================================== */}
+        {/* TAB 3: OVERVIEW / CLASSIFICATIONS */}
         {activeTab === 'OVERVIEW' && (
-          <div className="space-y-6">
-            <div className="text-xs text-lab-muted leading-relaxed">
-              Các biến thể công nghệ phổ biến trên thị trường và bảng so sánh chi tiết ưu - nhược điểm kỹ thuật:
-            </div>
-
-            <div className="space-y-4">
-              {data.classifications.map((item, index) => (
-                <div
-                  key={index}
-                  className="p-4 rounded-2xl bg-slate-950/50 border border-slate-800 space-y-3"
-                >
-                  <h3 className="font-bold text-sm text-white flex items-center space-x-2">
-                    <span className="w-2 h-2 rounded-full bg-lab-cyan" />
-                    <span>{item.type}</span>
-                  </h3>
-
+          <div className="space-y-2.5">
+            {data.classifications.map((item, index) => (
+              <LabAccordionItem
+                key={index}
+                title={item.type}
+                defaultOpen={index === 0}
+              >
+                <div className="space-y-2.5 pt-1">
                   <p className="text-xs text-slate-300 leading-relaxed">
                     {formatPhysicsText(item.features)}
                   </p>
-
-                  <div className="grid sm:grid-cols-2 gap-3 pt-2">
-                    {/* Pros */}
-                    <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-800/30 space-y-1.5">
-                      <span className="text-xs font-bold text-emerald-400 flex items-center space-x-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Ưu điểm:</span>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    <div className="p-2.5 rounded-lg bg-emerald-500/[0.07] border border-emerald-400/25 space-y-1">
+                      <span className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Ưu điểm</span>
                       </span>
-                      <ul className="text-[11px] text-emerald-200/90 space-y-1 list-disc list-inside">
+                      <ul className="text-[11px] text-emerald-100/90 space-y-0.5 list-disc list-inside">
                         {item.pros.map((pro, pIdx) => (
                           <li key={pIdx}>{formatPhysicsText(pro)}</li>
                         ))}
                       </ul>
                     </div>
-
-                    {/* Cons */}
-                    <div className="p-3 rounded-xl bg-rose-950/20 border border-rose-800/30 space-y-1.5">
-                      <span className="text-xs font-bold text-rose-400 flex items-center space-x-1">
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>Nhược điểm:</span>
+                    <div className="p-2.5 rounded-lg bg-rose-500/[0.07] border border-rose-400/25 space-y-1">
+                      <span className="text-[11px] font-semibold text-rose-300 flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>Nhược điểm</span>
                       </span>
-                      <ul className="text-[11px] text-rose-200/90 space-y-1 list-disc list-inside">
+                      <ul className="text-[11px] text-rose-100/90 space-y-0.5 list-disc list-inside">
                         {item.cons.map((con, cIdx) => (
                           <li key={cIdx}>{formatPhysicsText(con)}</li>
                         ))}
@@ -673,246 +602,196 @@ export function KnowledgePanel() {
                     </div>
                   </div>
                 </div>
-              ))}
-            </div>
+              </LabAccordionItem>
+            ))}
           </div>
         )}
 
-        {/* =====================================================================
-            TAB 4: VẬT LIỆU TƯƠNG THÍCH & QUY CHUẨN AN TOÀN (SAFETY)
-           ===================================================================== */}
+        {/* TAB 4: MATERIALS & SAFETY */}
         {activeTab === 'SAFETY' && (
-          <div className="space-y-6">
-            {/* Safety Class Badge */}
-            <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-600/40 flex items-start space-x-3">
-              <AlertTriangle className="w-6 h-6 text-amber-400 flex-shrink-0 mt-0.5" />
-              <div>
-                <h4 className="font-bold text-amber-300 text-sm">
-                  {data.materialsAndSafety.safetyClass}
-                </h4>
-                <p className="text-xs text-amber-200/80 mt-1 leading-relaxed">
-                  Thiết bị phát bức xạ quang học cường độ cao. Bắt buộc tuân thủ nghiêm ngặt các quy tắc an toàn tiêu chuẩn phòng thí nghiệm.
-                </p>
+          <div className="space-y-3">
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 flex items-center gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-amber-300 flex-shrink-0" />
+              <div className="min-w-0">
+                <div className="font-semibold text-amber-200 text-xs">{data.materialsAndSafety.safetyClass}</div>
+                <div className="text-[10px] text-amber-200/75 truncate">
+                  Bức xạ quang học công suất cao · Tuân thủ Interlock &amp; kính OD
+                </div>
               </div>
             </div>
 
-            {/* Real-Time Material Testing & Machine Control */}
-            {activeStationId !== 'SENSOR_STATION' && (
-              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-700/80 space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <Sparkles className="w-4 h-4 text-lab-cyan" />
-                    <h4 className="text-xs font-bold text-white tracking-wide uppercase font-mono">
-                      Thao Tác Máy 3D & Đặt Phôi Vật Liệu
-                    </h4>
-                  </div>
+            {resolvedStationId !== 'SENSOR_STATION' && (
+              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-lab-accent" />
+                    <span>Buồng cắt 3D &amp; Phôi</span>
+                  </span>
                   <span
                     className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
                       isLidOpen
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        ? 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
                     }`}
                   >
-                    {isLidOpen ? 'Nắp đang mở [Interlock ngắt]' : 'Nắp đóng [Sẵn sàng]'}
+                    {isLidOpen ? 'Nắp mở' : 'Nắp đóng'}
                   </span>
                 </div>
 
-                {/* Quick Buttons: Lid & Cut */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
+                    type="button"
                     onClick={toggleLid}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center space-x-2 transition-all ${
-                      isLidOpen
-                        ? 'bg-amber-500/20 border-amber-500/40 text-amber-200'
-                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
-                    }`}
+                    className="py-1.5 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5"
                   >
-                    {isLidOpen ? (
-                      <>
-                        <DoorOpen className="w-4 h-4 text-amber-400" />
-                        <span>Đóng nắp [O]</span>
-                      </>
-                    ) : (
-                      <>
-                        <DoorClosed className="w-4 h-4 text-slate-400" />
-                        <span>Mở nắp [O]</span>
-                      </>
-                    )}
+                    {isLidOpen ? <DoorOpen className="w-3.5 h-3.5 text-amber-300" /> : <DoorClosed className="w-3.5 h-3.5 text-slate-400" />}
+                    <span>{isLidOpen ? 'Đóng nắp [O]' : 'Mở nắp [O]'}</span>
                   </button>
 
                   {isCuttingJob ? (
                     <button
+                      type="button"
                       onClick={stopCuttingJob}
-                      className="py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center space-x-1.5 border border-rose-500 animate-pulse"
+                      className="py-1.5 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5"
                     >
-                      <Square className="w-3.5 h-3.5 fill-current" />
-                      <span>Dừng cắt ({cutProgress.toFixed(0)}%)</span>
+                      <Square className="w-3 h-3 fill-current" />
+                      <span>Dừng ({cutProgress.toFixed(0)}%)</span>
                     </button>
                   ) : (
                     <button
+                      type="button"
                       onClick={startCuttingJob}
-                      className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center space-x-1.5 border border-emerald-400 shadow-md shadow-emerald-950/60"
+                      className="py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5"
                     >
                       <Zap className="w-3.5 h-3.5 fill-current" />
-                      <span>Bắt đầu cắt [C]</span>
+                      <span>Cắt ngay [C]</span>
                     </button>
                   )}
                 </div>
 
-                {/* Material Choice Pills */}
-                <div className="space-y-1.5 pt-1">
-                  <span className="text-[11px] text-slate-400 font-mono">
-                    Chọn loại phôi thử nghiệm:
-                  </span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {getAllMaterialItems(customMaterials).map((matItem) => {
-                      const matKey = matItem.id as MaterialType;
-                      const inter = matItem?.interactions?.[activeStationId] || {
-                        status: 'COMPATIBLE' as const,
-                        statusText: 'KHẢ DỤNG',
-                        badgeColor: '#10b981',
-                        effectDescription: 'Tương thích gia công tiêu chuẩn.',
-                      };
-                      const isSel = selectedMaterial === matKey;
-
-                      return (
-                        <button
-                          key={matKey}
-                          onClick={() => setSelectedMaterial(matKey)}
-                          className={`p-2 rounded-lg border text-left text-[11px] transition-all flex flex-col justify-between ${
-                            isSel
-                              ? 'bg-lab-cyan/15 border-lab-cyan text-white shadow-md shadow-lab-cyan/10'
-                              : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
-                          }`}
-                        >
-                          <div className="flex items-center space-x-1.5 font-medium">
-                            <span
-                              className="w-2 h-2 rounded-full flex-shrink-0"
-                              style={{ backgroundColor: matItem?.color || '#cbd5e1' }}
-                            />
-                            <span className="truncate">{matItem?.name ? matItem.name.split(' ')[0] : matKey}</span>
-                          </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {getAllMaterialItems(customMaterials).map((matItem) => {
+                    const matKey = matItem.id as MaterialType;
+                    const inter = matItem?.interactions?.[resolvedStationId] || {
+                      statusText: 'KHẢ DỤNG',
+                      badgeColor: '#10b981',
+                    };
+                    const isSel = selectedMaterial === matKey;
+                    return (
+                      <button
+                        type="button"
+                        key={matKey}
+                        onClick={() => setSelectedMaterial(matKey)}
+                        className={`p-2 rounded-lg border text-left text-[11px] transition-colors ${
+                          isSel
+                            ? 'bg-cyan-500/15 border-cyan-400/50 text-white'
+                            : 'bg-white/[0.02] border-white/[0.06] text-slate-300 hover:border-white/20'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 font-medium truncate">
                           <span
-                            className="text-[9px] font-mono mt-1 font-semibold truncate"
-                            style={{ color: inter.badgeColor }}
-                          >
-                            {inter.statusText.split(' ')[0]}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                            className="w-2 h-2 rounded-full flex-shrink-0"
+                            style={{ backgroundColor: matItem?.color || '#cbd5e1' }}
+                          />
+                          <span className="truncate">{matItem?.name ? matItem.name.split(' ')[0] : matKey}</span>
+                        </div>
+                        <span className="text-[9px] font-mono block mt-0.5 truncate" style={{ color: inter.badgeColor }}>
+                          {inter.statusText.split(' ')[0]}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Selected Material Reaction Explanation */}
                 {(() => {
                   const selMat = resolveMaterialItem(selectedMaterial, customMaterials);
-                  const selInter = selMat.interactions?.[activeStationId];
+                  const selInter = selMat.interactions?.[resolvedStationId];
                   return (
-                    <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white">{selMat.name}</span>
-                        <span
-                          className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded"
-                          style={{
-                            color: selInter?.badgeColor || '#10b981',
-                            backgroundColor: `${selInter?.badgeColor || '#10b981'}20`,
-                          }}
-                        >
-                          {selInter?.statusText || 'KHẢ DỤNG'}
-                        </span>
-                      </div>
-                      <p className="text-slate-300 text-[11px] leading-relaxed">
-                        {selInter?.effectDescription || 'Tương thích hoạt động bình thường.'}
-                      </p>
+                    <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06] text-[11px] flex items-center justify-between gap-2">
+                      <span className="text-slate-300 truncate">{selMat.name}</span>
+                      <span
+                        className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0"
+                        style={{
+                          color: selInter?.badgeColor || '#10b981',
+                          backgroundColor: `${selInter?.badgeColor || '#10b981'}20`,
+                        }}
+                      >
+                        {selInter?.statusText || 'KHẢ DỤNG'}
+                      </span>
                     </div>
                   );
                 })()}
               </div>
             )}
 
-            {/* Material Compatibility Grid */}
-            <div className="grid sm:grid-cols-2 gap-3.5">
-              {/* Recommended */}
-              <div className="p-4 rounded-xl bg-slate-950/50 border border-emerald-900/40 space-y-2">
-                <span className="text-xs font-bold text-emerald-400 flex items-center space-x-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Vật liệu khuyên dùng:</span>
-                </span>
-                <ul className="text-xs text-slate-300 space-y-1.5 pl-2">
-                  {data.materialsAndSafety.recommendedMaterials.map((mat, mIdx) => (
-                    <li key={mIdx} className="flex items-center space-x-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      <span>{formatPhysicsText(mat)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Restricted */}
-              <div className="p-4 rounded-xl bg-slate-950/50 border border-rose-900/40 space-y-2">
-                <span className="text-xs font-bold text-rose-400 flex items-center space-x-1.5">
-                  <AlertTriangle className="w-4 h-4" />
-                  <span>Vật liệu cấm kỵ / Lưu ý:</span>
-                </span>
-                <ul className="text-xs text-slate-300 space-y-1.5 pl-2">
-                  {data.materialsAndSafety.restrictedMaterials.map((mat, rIdx) => (
-                    <li key={rIdx} className="flex items-center space-x-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                      <span>{formatPhysicsText(mat)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            {/* Interactive Optical Absorption Curves Chart */}
             <AbsorptionCurvesChart
-              activeMachineId={activeStationId}
+              activeMachineId={resolvedStationId}
               activeMaterialId={selectedMaterial}
               onOpenMaterialManager={() => setMaterialManagerOpen(true)}
             />
 
-            {/* Safety Protocols */}
-            <div className="space-y-3">
-              <h4 className="text-sm font-bold text-white flex items-center space-x-2">
-                <span className="w-1.5 h-4 bg-rose-500 rounded-full" />
-                <span>Quy trình vận hành an toàn bắt buộc:</span>
-              </h4>
+            <LabAccordionItem title="Vật liệu khuyên dùng & Cấm kỵ" defaultOpen={true}>
+              <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="p-2.5 rounded-lg bg-emerald-500/[0.06] border border-emerald-400/25 space-y-1">
+                  <span className="text-[11px] font-semibold text-emerald-300">Khuyên dùng</span>
+                  <ul className="text-[11px] text-slate-300 space-y-1 list-disc list-inside">
+                    {data.materialsAndSafety.recommendedMaterials.map((mat, mIdx) => (
+                      <li key={mIdx}>{formatPhysicsText(mat)}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="p-2.5 rounded-lg bg-rose-500/[0.06] border border-rose-400/25 space-y-1">
+                  <span className="text-[11px] font-semibold text-rose-300">Hạn chế / Cấm kỵ</span>
+                  <ul className="text-[11px] text-slate-300 space-y-1 list-disc list-inside">
+                    {data.materialsAndSafety.restrictedMaterials.map((mat, rIdx) => (
+                      <li key={rIdx}>{formatPhysicsText(mat)}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </LabAccordionItem>
 
-              <div className="space-y-2">
+            <LabAccordionItem
+              title="Quy trình an toàn bắt buộc"
+              badge={
+                <span className="text-[10px] font-mono tabular-nums text-rose-300">
+                  {data.materialsAndSafety.safetyProtocols.length}
+                </span>
+              }
+              defaultOpen={false}
+            >
+              <div className="space-y-1.5 pt-1">
                 {data.materialsAndSafety.safetyProtocols.map((protocol, pIdx) => (
                   <div
                     key={pIdx}
-                    className="p-3 rounded-xl bg-slate-950/40 border border-slate-800 flex items-start space-x-2.5 text-xs text-slate-300 leading-relaxed"
+                    className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06] flex items-start gap-2 text-xs text-slate-300"
                   >
-                    <span className="font-mono text-rose-400 font-bold text-xs mt-0.5">
+                    <span className="font-mono text-rose-400 font-semibold text-[11px] tabular-nums">
                       0{pIdx + 1}.
                     </span>
                     <span>{formatPhysicsText(protocol)}</span>
                   </div>
                 ))}
               </div>
-            </div>
+            </LabAccordionItem>
           </div>
         )}
       </div>
 
-      {/* =========================================================================
-          4. FOOTER QUICK ACTION
-         ========================================================================= */}
-      <footer className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between flex-shrink-0 text-xs">
-        <span className="text-slate-400 font-mono">
-          Phím tắt: <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-lab-cyan">ESC</kbd> để thoát
+      {/* Footer */}
+      <footer className="px-4 py-3 border-t border-white/[0.08] bg-white/[0.02] flex items-center justify-between flex-shrink-0 text-xs">
+        <span className="text-slate-400 font-mono text-[11px]">
+          <kbd className="px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/10 text-lab-accent">ESC</kbd> thoát
         </span>
         <button
+          type="button"
           onClick={() => {
             exitInspection();
-            if (useLabStore.getState().appMode === 'sandbox') {
+            if (typeof document !== 'undefined' && useLabStore.getState().appMode === 'sandbox') {
               document.querySelector('canvas')?.requestPointerLock();
             }
           }}
-          className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold transition-all duration-200 border border-slate-700 active:scale-95"
+          className="px-3.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-white font-medium transition-colors"
         >
           Quay lại xưởng
         </button>
@@ -920,4 +799,3 @@ export function KnowledgePanel() {
     </aside>
   );
 }
-

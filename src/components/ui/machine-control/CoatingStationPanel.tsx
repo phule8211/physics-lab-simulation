@@ -1,12 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  CheckCircle,
   Eye,
+  HelpCircle,
   RotateCcw,
   Sparkles,
   Zap,
@@ -14,17 +11,23 @@ import {
 import { useLabStore } from '../../../store/useLabStore';
 import { COATING_FINISHES } from '../../../data/coatingFinishes';
 import { computeSprayCoatingThickness } from '../../../utils/chemistryEngine';
-import { MachineStatusBar } from './MachineStatusBar';
+import type { DrawerTab } from '../MachineControlOverlay';
 
 interface CoatingStationPanelProps {
-  onExit: () => void;
+  activeTab?: DrawerTab;
+  onChangeTab?: (tab: DrawerTab) => void;
+  onExit?: () => void;
 }
 
 /**
- * Step-by-step electrostatic spray coating & 395nm UV photo-polymerization curing dock.
+ * Streamlined electrostatic spray coating & 395nm UV curing controls organized by 3 drawer tabs.
  */
-export const CoatingStationPanel: React.FC<CoatingStationPanelProps> = ({ onExit }) => {
-  const [coatingStep, setCoatingStep] = React.useState<1 | 2 | 3 | 4>(1);
+export const CoatingStationPanel: React.FC<CoatingStationPanelProps> = ({
+  activeTab: controlledTab,
+}) => {
+  const [fallbackTab] = useState<DrawerTab>('params');
+  const activeTab = controlledTab ?? fallbackTab;
+  const [openHelpId, setOpenHelpId] = useState<string | null>(null);
 
   const {
     selectedCoatingFinish,
@@ -76,498 +79,345 @@ export const CoatingStationPanel: React.FC<CoatingStationPanelProps> = ({ onExit
     [selectedCoatingFinish, sprayParams, coatingCoverage]
   );
 
-  const coverageAndCuringBadges = (
-    <div className="flex items-center space-x-2 font-mono text-xs">
-      <div className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 flex items-center space-x-1.5">
-        <span className="text-slate-400">Độ phủ:</span>
-        <b className={coatingCoverage >= 100 ? 'text-emerald-400' : 'text-amber-400'}>
-          {coatingCoverage.toFixed(0)}%
-        </b>
-      </div>
-      <div className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 flex items-center space-x-1.5">
-        <span className="text-slate-400">Độ khô:</span>
-        <b className={curingProgress >= 100 ? 'text-purple-400' : 'text-slate-300'}>
-          {curingProgress.toFixed(0)}%
-        </b>
-      </div>
-    </div>
-  );
+  if (activeTab === 'design') {
+    return (
+      <div className="lab-glass-subtle rounded-xl p-2.5 flex flex-col gap-2.5">
+        <div className="grid grid-cols-2 gap-1.5">
+          {finishList.map((finish) => {
+            const isSelected = selectedCoatingFinish === finish.id;
+            const shortName = finish.name.split(' (')[0];
+            return (
+              <button
+                key={finish.id}
+                type="button"
+                onClick={() => setSelectedCoatingFinish(finish.id)}
+                className={`p-2 rounded-xl border text-left flex flex-col gap-1 transition-colors ${
+                  isSelected
+                    ? 'bg-lab-accent/15 border-lab-accent/60 text-white'
+                    : 'bg-white/[0.02] border-white/[0.06] text-slate-300 hover:bg-white/[0.06]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span
+                    className="w-3 h-3 rounded-full border border-black/40 shrink-0"
+                    style={{ backgroundColor: finish.color }}
+                  />
+                  <span className="font-mono tabular-nums text-[10px] text-slate-400">
+                    {finish.glossUnit.split(' ')[0]}
+                  </span>
+                </div>
+                <span className="text-xs font-medium text-slate-100 truncate">{shortName}</span>
+                <span className="font-mono tabular-nums text-[10px] text-lab-muted">
+                  {finish.dryFilmThickness}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-  return (
-    <section
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      aria-label="Bảng điều khiển phủ sơn tĩnh điện và sấy UV"
-      className="glass-panel w-full max-w-4xl rounded-2xl border border-slate-700/80 shadow-2xl p-3 md:p-4 pointer-events-auto text-slate-100 flex flex-col gap-3 backdrop-blur-xl bg-slate-950/85"
-    >
-      <MachineStatusBar
-        stationId="COATING_STATION"
-        title="BUỒNG PHỦ SƠN TĨNH ĐIỆN & SẤY QUANG HÓA UV"
-        badgeText="ELECTROSTATIC COATING & UV (395nm)"
-        badgeClassName="bg-cyan-950/80 text-cyan-300 border-cyan-800"
-        accentColor="#22d3ee"
-        offlineWarningText="BUỒNG PHỦ SƠN ĐANG TẮT NGUỒN. Hãy bật công tắc nguồn để vận hành quạt hút, vòi phun & sấy UV."
-        extraStatusContent={coverageAndCuringBadges}
-        onExit={onExit}
-      />
+        <div className="relative flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-[11px] font-mono tabular-nums">
+          <div className="flex items-center gap-2 text-slate-300 truncate">
+            <span>DFT: {finishConfig.dryFilmThickness}</span>
+            <span className="text-slate-600">•</span>
+            <span>{finishConfig.glossUnit}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpenHelpId(openHelpId === 'finish' ? null : 'finish')}
+            onMouseEnter={() => setOpenHelpId('finish')}
+            onMouseLeave={() => setOpenHelpId(null)}
+            aria-label="Mô tả lớp sơn"
+            className="text-slate-400 hover:text-lab-accent transition-colors shrink-0"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
 
-      {/* Stepper Progress Bar */}
-      <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-900/90 border border-slate-800">
-        {[
-          { step: 1, title: '1. Chọn Lớp Sơn', desc: finishConfig.name.split(' (')[0] },
-          { step: 2, title: '2. Phun Sơn Phủ', desc: `${coatingCoverage.toFixed(0)}% màng sơn` },
-          { step: 3, title: '3. Sấy Khô UV', desc: `${curingProgress.toFixed(0)}% đóng rắn` },
-          {
-            step: 4,
-            title: '4. Bàn Xoay 360°',
-            desc: isTurntableRotating ? 'Đang xoay' : 'Hoàn thiện',
-          },
-        ].map((s) => {
-          const isActive = coatingStep === s.step;
-          const isPast =
-            coatingStep > s.step ||
-            (s.step === 2 && coatingCoverage >= 100) ||
-            (s.step === 3 && curingProgress >= 100);
-          return (
+          {openHelpId === 'finish' && (
+            <div
+              role="tooltip"
+              className="absolute right-0 bottom-full mb-1.5 z-50 w-64 lab-glass rounded-xl p-2.5 font-sans text-[11px] leading-snug text-slate-200 pointer-events-none"
+            >
+              {finishConfig.description}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === 'live') {
+    return (
+      <div className="flex flex-col gap-3">
+        {/* 2x2 Minimalist Metric Cards */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="lab-glass-subtle rounded-xl p-2.5 flex flex-col gap-1">
+            <span className="text-[10px] uppercase tracking-wider text-lab-muted font-medium">
+              Màng khô DFT
+            </span>
+            <span className="font-mono tabular-nums text-base font-semibold text-cyan-300">
+              {coatingPhysics.dryFilmThicknessUm} µm
+            </span>
+          </div>
+
+          <div className="lab-glass-subtle rounded-xl p-2.5 flex flex-col gap-1">
+            <span className="text-[10px] uppercase tracking-wider text-lab-muted font-medium">
+              Màng ướt WFT
+            </span>
+            <span className="font-mono tabular-nums text-base font-semibold text-slate-100">
+              {coatingPhysics.wetFilmThicknessUm} µm
+            </span>
+          </div>
+
+          <div className="lab-glass-subtle rounded-xl p-2.5 flex flex-col gap-1">
+            <span className="text-[10px] uppercase tracking-wider text-lab-muted font-medium">
+              Hiệu suất η
+            </span>
+            <span className="font-mono tabular-nums text-base font-semibold text-emerald-300">
+              {coatingPhysics.transferEfficiencyPercent}%
+            </span>
+          </div>
+
+          <div className="lab-glass-subtle rounded-xl p-2.5 flex flex-col gap-1">
+            <span className="text-[10px] uppercase tracking-wider text-lab-muted font-medium">
+              Độ đồng đều
+            </span>
+            <span className="font-mono tabular-nums text-base font-semibold text-amber-300">
+              {coatingPhysics.uniformityScore}/100
+            </span>
+          </div>
+        </div>
+
+        {(coatingPhysics.defectStatus === 'dry_spray' ||
+          coatingPhysics.defectStatus === 'sagging_run') && (
+          <div className="px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-400/35 text-[11px] text-amber-200 flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate" title={coatingPhysics.defectMessage}>
+              {coatingPhysics.defectMessage}
+            </span>
+          </div>
+        )}
+
+        {/* UV Curing & 360 Turntable Deck */}
+        <div className="lab-glass-subtle rounded-xl p-2.5 flex flex-col gap-2.5">
+          <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+            <span className="text-slate-300 font-sans font-medium">Sấy UV 395nm</span>
+            <span className={curingProgress >= 100 ? 'text-violet-300 font-semibold' : 'text-slate-300'}>
+              {curingProgress.toFixed(0)}%
+            </span>
+          </div>
+          <div className="w-full bg-white/[0.08] rounded-full h-1.5 overflow-hidden">
+            <div
+              className="h-full bg-violet-400 transition-all duration-100 ease-linear"
+              style={{ width: `${curingProgress}%` }}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => (isCuring ? stopCuring() : startCuring())}
+            disabled={coatingCoverage < 10}
+            className={`w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 border transition-colors disabled:opacity-45 ${
+              isCuring
+                ? 'bg-violet-600 text-white border-violet-400 animate-pulse'
+                : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.1] text-violet-200'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-violet-400" />
+            <span>
+              {isCuring
+                ? `Đang sấy (${curingProgress.toFixed(0)}%)`
+                : curingProgress >= 100
+                  ? '✓ Đã đóng rắn · Sấy lại'
+                  : 'Sấy đèn UV 395nm'}
+            </span>
+          </button>
+
+          <div className="grid grid-cols-3 gap-1.5">
             <button
-              key={s.step}
-              onClick={() => setCoatingStep(s.step as 1 | 2 | 3 | 4)}
-              className={`flex flex-col text-left p-1.5 md:p-2 rounded-lg transition-all ${
-                isActive
-                  ? 'bg-cyan-500/15 border border-cyan-400/60 text-cyan-200 shadow-md shadow-cyan-950/40 ring-1 ring-cyan-500/30'
-                  : isPast
-                  ? 'bg-slate-950/60 border border-slate-800 text-slate-300 hover:border-slate-700'
-                  : 'bg-transparent border border-transparent text-slate-500 hover:text-slate-300'
+              type="button"
+              onClick={toggleTurntable}
+              className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border flex items-center justify-center gap-1 transition-colors ${
+                isTurntableRotating
+                  ? 'bg-lab-accent/20 border-lab-accent/50 text-cyan-200'
+                  : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-300'
               }`}
             >
-              <div className="flex items-center space-x-1.5 text-xs font-bold">
-                {isPast ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-                ) : (
-                  <span
-                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-mono font-bold ${
-                      isActive ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-400'
+              <RotateCcw className={`w-3 h-3 ${isTurntableRotating ? 'animate-spin' : ''}`} />
+              <span>Xoay 360°</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openSpecimenModal}
+              title="Soi cận cảnh 360° [Phím G]"
+              className="py-1.5 px-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-cyan-200 text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+            >
+              <Eye className="w-3 h-3" />
+              <span>Soi [G]</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={resetCoating}
+              className="py-1.5 px-2 rounded-lg bg-white/[0.04] hover:bg-rose-500/20 border border-white/[0.08] hover:border-rose-500/40 text-slate-300 hover:text-rose-200 text-[11px] font-medium flex items-center justify-center gap-1 transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Tẩy sơn</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Default tab: 'params' (Spray parameters + hold-to-spray trigger)
+  const spraySliders = [
+    {
+      id: 'pressure',
+      label: 'Áp suất',
+      value: sprayParams.pressureBar,
+      display: `${sprayParams.pressureBar.toFixed(1)} bar`,
+      min: 1.0,
+      max: 5.0,
+      step: 0.1,
+      valueClass: 'text-amber-300',
+      tooltip: 'Áp suất khí nén đầu béc. Quá cao dễ bắn bụi sơn khô (dry spray).',
+      onChange: (v: number) => setSprayParams({ pressureBar: v }),
+    },
+    {
+      id: 'distance',
+      label: 'Khoảng cách',
+      value: sprayParams.nozzleDistanceCm,
+      display: `${sprayParams.nozzleDistanceCm} cm`,
+      min: 10,
+      max: 40,
+      step: 1,
+      valueClass: 'text-cyan-300',
+      tooltip: 'Cự ly từ đầu phun đến mặt phôi. Chuẩn công nghiệp 18–25 cm.',
+      onChange: (v: number) => setSprayParams({ nozzleDistanceCm: v }),
+    },
+    {
+      id: 'speed',
+      label: 'Tốc độ',
+      value: sprayParams.scanSpeedMmS,
+      display: `${sprayParams.scanSpeedMmS} mm/s`,
+      min: 30,
+      max: 300,
+      step: 10,
+      valueClass: 'text-emerald-300',
+      tooltip: 'Tốc độ lia súng phun. Quá chậm dễ gây chảy xệ màng sơn (sagging).',
+      onChange: (v: number) => setSprayParams({ scanSpeedMmS: v }),
+    },
+    {
+      id: 'passes',
+      label: 'Số lớp',
+      value: sprayParams.passes,
+      display: `${sprayParams.passes} lớp`,
+      min: 1,
+      max: 8,
+      step: 1,
+      valueClass: 'text-violet-300',
+      tooltip: 'Số lượt phủ chồng tạo tổng bề dày màng khô (DFT).',
+      onChange: (v: number) => setSprayParams({ passes: v }),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Hold-to-Spray Trigger + Coverage Bar */}
+      <div className="lab-glass-subtle rounded-xl p-2.5 flex flex-col gap-2">
+        <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+          <span className="text-slate-300 font-sans font-medium">Độ phủ sơn</span>
+          <span className={coatingCoverage >= 100 ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-semibold'}>
+            {coatingCoverage.toFixed(0)}%
+          </span>
+        </div>
+        <div className="w-full bg-white/[0.08] rounded-full h-1.5 overflow-hidden">
+          <div
+            className={`h-full transition-all duration-100 ease-linear ${
+              coatingCoverage >= 100 ? 'bg-emerald-400' : 'bg-lab-accent'
+            }`}
+            style={{ width: `${coatingCoverage}%` }}
+          />
+        </div>
+        <button
+          type="button"
+          onMouseDown={startSpraying}
+          onMouseUp={stopSpraying}
+          onMouseLeave={stopSpraying}
+          onTouchStart={startSpraying}
+          onTouchEnd={stopSpraying}
+          className={`w-full py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 border select-none transition-colors ${
+            isSpraying
+              ? 'bg-lab-accent text-slate-950 border-cyan-300 animate-pulse'
+              : coatingCoverage >= 100
+                ? 'bg-emerald-600/25 border-emerald-400/45 text-emerald-200'
+                : 'bg-lab-accent/20 hover:bg-lab-accent/30 border-lab-accent/45 text-cyan-100'
+          }`}
+        >
+          <Zap className="w-3.5 h-3.5 fill-current" />
+          <span>
+            {isSpraying
+              ? `Đang phun (${coatingCoverage.toFixed(0)}%)`
+              : coatingCoverage >= 100
+                ? '✓ Đã phủ kín · Giữ để dặm'
+                : 'Giữ chuột để phun sơn'}
+          </span>
+        </button>
+      </div>
+
+      {/* 4 Single-Row Sliders */}
+      <div className="lab-glass-subtle rounded-xl p-3 flex flex-col gap-2.5">
+        {spraySliders.map((s, idx) => {
+          const isOpen = openHelpId === s.id;
+          return (
+            <div key={s.id} className="relative flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-medium text-slate-200">{s.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenHelpId(isOpen ? null : s.id)}
+                    onMouseEnter={() => setOpenHelpId(s.id)}
+                    onMouseLeave={() => setOpenHelpId((cur) => (cur === s.id ? null : cur))}
+                    aria-label={`Giải thích ${s.label}`}
+                    className={`w-4 h-4 rounded-full flex items-center justify-center transition-colors ${
+                      isOpen ? 'text-lab-accent' : 'text-slate-500 hover:text-slate-300'
                     }`}
                   >
-                    {s.step}
-                  </span>
-                )}
-                <span className="truncate">{s.title}</span>
+                    <HelpCircle className="w-3 h-3" />
+                  </button>
+                </div>
+                <span className={`font-mono tabular-nums text-xs font-semibold ${s.valueClass}`}>
+                  {s.display}
+                </span>
               </div>
-              <span className="text-[10px] text-slate-400 font-mono truncate hidden sm:inline pl-5">
-                {s.desc}
-              </span>
-            </button>
+
+              <input
+                type="range"
+                min={s.min}
+                max={s.max}
+                step={s.step}
+                value={s.value}
+                aria-label={s.label}
+                onChange={(e) => s.onChange(parseFloat(e.target.value))}
+                className="w-full"
+              />
+
+              {isOpen && (
+                <div
+                  role="tooltip"
+                  className={`absolute left-0 z-50 w-56 lab-glass rounded-xl p-2 text-[11px] leading-snug text-slate-200 pointer-events-none ${
+                    idx < 2 ? 'top-full mt-1' : 'bottom-full mb-1.5'
+                  }`}
+                >
+                  {s.tooltip}
+                </div>
+              )}
+            </div>
           );
         })}
       </div>
-
-      {/* STEP 1: SELECT COATING FINISH */}
-      {coatingStep === 1 && (
-        <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col gap-3">
-          <div className="p-2 px-3 rounded-lg bg-cyan-950/30 border border-cyan-800/40 text-xs text-cyan-200 flex items-center space-x-2">
-            <span className="font-bold text-cyan-400">💡 Hướng dẫn:</span>
-            <span>
-              Bước 1/4: Chọn loại sơn hoặc màng phủ bảo vệ phù hợp với yêu cầu cơ tính và thẩm mỹ
-              của chi tiết.
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            {finishList.map((finish) => {
-              const isSelected = selectedCoatingFinish === finish.id;
-              return (
-                <button
-                  key={finish.id}
-                  onClick={() => setSelectedCoatingFinish(finish.id)}
-                  className={`p-2.5 rounded-xl border flex flex-col justify-between transition-all ${
-                    isSelected
-                      ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-lg shadow-cyan-950/40 ring-1 ring-cyan-400/50'
-                      : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span
-                      className="w-4 h-4 rounded-full border border-black/40 shadow-sm"
-                      style={{ backgroundColor: finish.color }}
-                    />
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
-                      {finish.glossUnit.split(' ')[0]}
-                    </span>
-                  </div>
-                  <div className="text-xs font-bold text-slate-100 truncate text-left">
-                    {finish.name.split(' (')[0]}
-                  </div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-0.5 text-left">
-                    {finish.dryFilmThickness}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="flex items-center space-x-2 text-slate-300">
-              <Sparkles className="w-4 h-4 text-cyan-400 flex-shrink-0" />
-              <span>
-                <b>Đặc tính kỹ thuật:</b> {finishConfig.description}
-              </span>
-            </div>
-            <div className="flex items-center space-x-3 text-slate-400 font-mono text-[11px] flex-shrink-0">
-              <span>
-                Màng khô: <b className="text-white">{finishConfig.dryFilmThickness}</b>
-              </span>
-              <span>•</span>
-              <span>
-                Độ bóng: <b className="text-white">{finishConfig.glossUnit}</b>
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end pt-1">
-            <button
-              onClick={() => setCoatingStep(2)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 text-slate-950 font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md shadow-cyan-950/40 active:scale-95"
-            >
-              <span>Tiếp tục: Phun Sơn Tĩnh Điện</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 2: ELECTROSTATIC SPRAY COATING */}
-      {coatingStep === 2 && (
-        <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col gap-3">
-          <div className="p-2 px-3 rounded-lg bg-cyan-950/30 border border-cyan-800/40 text-xs text-cyan-200 flex items-center space-x-2">
-            <span className="font-bold text-cyan-400">💡 Hướng dẫn:</span>
-            <span>
-              Bước 2/4: Nhấp giữ nút xịt sơn để đầu béc tích điện áp âm hút đều hạt sơn bao bọc bề
-              mặt phôi.
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-2 p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-300 font-semibold flex items-center space-x-1.5">
-                <Zap className="w-4 h-4 text-cyan-400" />
-                <span>Tiến trình phủ sơn:</span>
-              </span>
-              <span
-                className={`font-mono font-bold text-sm ${
-                  coatingCoverage >= 100 ? 'text-emerald-400' : 'text-amber-400'
-                }`}
-              >
-                {coatingCoverage.toFixed(0)}% {coatingCoverage >= 100 ? '(Đã phủ kín)' : ''}
-              </span>
-            </div>
-
-            <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
-              <div
-                className={`h-full transition-all duration-100 ease-linear ${
-                  coatingCoverage >= 100 ? 'bg-emerald-400' : 'bg-cyan-400'
-                }`}
-                style={{ width: `${coatingCoverage}%` }}
-              />
-            </div>
-
-            <button
-              onMouseDown={startSpraying}
-              onMouseUp={stopSpraying}
-              onMouseLeave={stopSpraying}
-              onTouchStart={startSpraying}
-              onTouchEnd={stopSpraying}
-              className={`w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-all duration-150 border shadow-lg select-none active:scale-95 mt-1 ${
-                isSpraying
-                  ? 'bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 border-cyan-300 shadow-cyan-900/50 animate-pulse'
-                  : coatingCoverage >= 100
-                  ? 'bg-emerald-600/30 border-emerald-500/50 text-emerald-300'
-                  : 'bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white border-cyan-400 shadow-cyan-950/50'
-              }`}
-              title="Nhấp giữ chuột để phun lớp sơn lên bề mặt chi tiết"
-            >
-              <Zap className="w-4 h-4 fill-current" />
-              <span>
-                {isSpraying
-                  ? `Đang Phun Sơn... (${coatingCoverage.toFixed(0)}%)`
-                  : coatingCoverage >= 100
-                  ? '✓ Đã Phủ Kín 100% (Nhấp giữ để dặm thêm)'
-                  : 'Giữ Chuột Để Phun Sơn [🔫]'}
-              </span>
-            </button>
-          </div>
-
-          {/* Quantitative Spray Coating Controls (Pressure, Distance, Scan Speed, Passes) */}
-          <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px] font-mono">
-              <label className="flex flex-col gap-1">
-                <span className="text-slate-400">
-                  Áp suất khí: <b className="text-amber-300">{sprayParams.pressureBar.toFixed(1)} bar</b>
-                </span>
-                <input
-                  type="range"
-                  min={1.0}
-                  max={5.0}
-                  step={0.1}
-                  value={sprayParams.pressureBar}
-                  onChange={(e) => setSprayParams({ pressureBar: Number(e.target.value) })}
-                  className="accent-amber-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="text-slate-400">
-                  Khoảng cách: <b className="text-cyan-300">{sprayParams.nozzleDistanceCm} cm</b>
-                </span>
-                <input
-                  type="range"
-                  min={10}
-                  max={40}
-                  step={1}
-                  value={sprayParams.nozzleDistanceCm}
-                  onChange={(e) => setSprayParams({ nozzleDistanceCm: Number(e.target.value) })}
-                  className="accent-cyan-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="text-slate-400">
-                  Tốc độ quét: <b className="text-emerald-300">{sprayParams.scanSpeedMmS} mm/s</b>
-                </span>
-                <input
-                  type="range"
-                  min={30}
-                  max={300}
-                  step={10}
-                  value={sprayParams.scanSpeedMmS}
-                  onChange={(e) => setSprayParams({ scanSpeedMmS: Number(e.target.value) })}
-                  className="accent-emerald-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="text-slate-400">
-                  Số lớp phủ: <b className="text-purple-300">{sprayParams.passes} lớp</b>
-                </span>
-                <input
-                  type="range"
-                  min={1}
-                  max={8}
-                  step={1}
-                  value={sprayParams.passes}
-                  onChange={(e) => setSprayParams({ passes: Number(e.target.value) })}
-                  className="accent-purple-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono pt-1 border-t border-slate-800/80">
-              <div>
-                <span className="text-slate-400 block">Màng khô thực tế (DFT):</span>
-                <b className="text-cyan-300 text-xs">{coatingPhysics.dryFilmThicknessUm} µm</b>
-              </div>
-              <div>
-                <span className="text-slate-400 block">Màng ướt (WFT):</span>
-                <b className="text-slate-200 text-xs">{coatingPhysics.wetFilmThicknessUm} µm</b>
-              </div>
-              <div>
-                <span className="text-slate-400 block">Hiệu suất truyền (η):</span>
-                <b className="text-emerald-300 text-xs">{coatingPhysics.transferEfficiencyPercent}%</b>
-              </div>
-              <div>
-                <span className="text-slate-400 block">Độ đồng đều:</span>
-                <b className="text-amber-300 text-xs">{coatingPhysics.uniformityScore}/100</b>
-              </div>
-            </div>
-
-            {(coatingPhysics.defectStatus === 'dry_spray' ||
-              coatingPhysics.defectStatus === 'sagging_run') && (
-              <div className="p-2 rounded-lg bg-amber-950/40 border border-amber-500/40 text-[11px] text-amber-200 flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                <span>{coatingPhysics.defectMessage}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
-            <button
-              onClick={() => setCoatingStep(1)}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center space-x-1 transition-all"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Quay lại: Chọn Sơn</span>
-            </button>
-
-            <button
-              onClick={() => setCoatingStep(3)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 text-slate-950 font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md shadow-cyan-950/40 active:scale-95"
-            >
-              <span>Tiếp tục: Sấy Khô UV</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 3: UV PHOTO-POLYMERIZATION CURING */}
-      {coatingStep === 3 && (
-        <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col gap-3">
-          <div className="p-2 px-3 rounded-lg bg-purple-950/30 border border-purple-800/40 text-xs text-purple-200 flex items-center space-x-2">
-            <span className="font-bold text-purple-400">💡 Hướng dẫn:</span>
-            <span>
-              Bước 3/4: Bật dàn đèn cực tím UV 395nm để quang hóa đóng rắn màng sơn tức thì mà không
-              làm nóng biến dạng phôi.
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-2 p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-300 font-semibold flex items-center space-x-1.5">
-                <Sparkles className="w-4 h-4 text-purple-400" />
-                <span>Tiến trình đóng rắn quang hóa (UV):</span>
-              </span>
-              <span
-                className={`font-mono font-bold text-sm ${
-                  curingProgress >= 100 ? 'text-purple-400' : 'text-slate-300'
-                }`}
-              >
-                {curingProgress.toFixed(0)}% {curingProgress >= 100 ? '(Đóng rắn 100%)' : ''}
-              </span>
-            </div>
-
-            <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
-              <div
-                className="h-full bg-purple-500 transition-all duration-100 ease-linear"
-                style={{ width: `${curingProgress}%` }}
-              />
-            </div>
-
-            <button
-              onClick={() => (isCuring ? stopCuring() : startCuring())}
-              disabled={coatingCoverage < 10}
-              className={`w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center space-x-1.5 transition-all duration-200 border shadow-md active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed mt-1 ${
-                isCuring
-                  ? 'bg-purple-600 hover:bg-purple-500 text-white border-purple-400 shadow-purple-950/60 animate-pulse'
-                  : curingProgress >= 100
-                  ? 'bg-purple-950/40 border-purple-500/50 text-purple-300'
-                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-purple-300 hover:border-purple-500/50'
-              }`}
-              title="Bật dàn đèn sấy tia cực tím UV 395nm để đóng rắn màng sơn"
-            >
-              <Sparkles className="w-4 h-4 text-purple-400" />
-              <span>
-                {isCuring
-                  ? `Đang Sấy UV (${curingProgress.toFixed(0)}%)...`
-                  : curingProgress >= 100
-                  ? '✓ Đã Đóng Rắn 100% (Bấm để sấy lại)'
-                  : 'Bật Đèn Sấy UV 395nm'}
-              </span>
-            </button>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400 font-mono flex items-center justify-between">
-            <span>Photon tử ngoại: λ = 395.00 nm (hν = 3.139 eV)</span>
-            <span>Thời gian đóng rắn: t_curing = 3.50 s</span>
-          </div>
-
-          <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
-            <button
-              onClick={() => setCoatingStep(2)}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center space-x-1 transition-all"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Quay lại: Phun Sơn</span>
-            </button>
-
-            <button
-              onClick={() => setCoatingStep(4)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 text-slate-950 font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md shadow-cyan-950/40 active:scale-95"
-            >
-              <span>Tiếp tục: Bàn Xoay & Hoàn Thiện</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 4: TURNTABLE & INSPECTION */}
-      {coatingStep === 4 && (
-        <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col gap-3">
-          <div className="p-2 px-3 rounded-lg bg-cyan-950/30 border border-cyan-800/40 text-xs text-cyan-200 flex items-center space-x-2">
-            <span className="font-bold text-cyan-400">💡 Hướng dẫn:</span>
-            <span>
-              Bước 4/4: Bật bàn xoay để ngắm độ bóng phản chiếu từ mọi góc độ, hoặc nhấc phôi ra xem
-              cận cảnh cầm tay.
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <button
-              onClick={toggleTurntable}
-              className={`py-3 px-3 rounded-xl text-xs font-semibold flex items-center justify-center space-x-2 border transition-all active:scale-95 ${
-                isTurntableRotating
-                  ? 'bg-cyan-950/50 border-cyan-500 text-cyan-300 shadow-md shadow-cyan-950/50'
-                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
-              }`}
-              title="Bật / tắt quay bàn xoay 360 độ"
-            >
-              <RotateCcw className={`w-4 h-4 ${isTurntableRotating ? 'animate-spin' : ''}`} />
-              <span>{isTurntableRotating ? 'Dừng Bàn Xoay' : 'Bật Bàn Xoay 360°'}</span>
-            </button>
-
-            <button
-              onClick={openSpecimenModal}
-              className="py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold border border-slate-700 flex items-center justify-center space-x-2 transition-all active:scale-95"
-              title="Nhấc phôi ra khỏi bàn gá để soi cận cảnh cầm tay [Phím G]"
-            >
-              <Eye className="w-4 h-4 text-cyan-400" />
-              <span>Soi Cận Cảnh [G]</span>
-            </button>
-
-            <button
-              onClick={resetCoating}
-              className="py-3 px-3 rounded-xl bg-slate-800 hover:bg-rose-950/40 text-slate-300 hover:text-rose-400 text-xs font-semibold border border-slate-700 hover:border-rose-700 flex items-center justify-center space-x-2 transition-all active:scale-95"
-              title="Tẩy sạch lớp sơn, đưa phôi trở về ban đầu"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Tẩy Sơn Làm Lại</span>
-            </button>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between text-xs font-mono">
-            <div className="flex items-center space-x-2">
-              <CheckCircle className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-              <span className="text-slate-200">
-                Màng sơn <b>{finishConfig.name.split(' (')[0]}</b> đã đạt độ phủ{' '}
-                <b>{coatingCoverage.toFixed(0)}%</b>
-              </span>
-            </div>
-            <div className="flex items-center space-x-2 text-slate-400 text-[11px]">
-              <span>
-                Độ dày DFT: <b className="text-cyan-300">{coatingPhysics.dryFilmThicknessUm} µm</b>
-              </span>
-              <span>•</span>
-              <span>
-                {curingProgress >= 100 ? (
-                  <b className="text-emerald-400">✓ Đã đóng rắn 100%</b>
-                ) : (
-                  <b className="text-amber-400">Chưa đóng rắn</b>
-                )}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-start pt-1 border-t border-slate-800/80">
-            <button
-              onClick={() => setCoatingStep(3)}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center space-x-1 transition-all"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Quay lại: Sấy UV</span>
-            </button>
-          </div>
-        </div>
-      )}
-    </section>
+    </div>
   );
 };

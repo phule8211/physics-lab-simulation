@@ -21,11 +21,50 @@ import { PhanulabLandingPage } from '../../src/components/ui/PhanulabLandingPage
 import { LoadingScreen } from '../../src/components/ui/LoadingScreen';
 import { SettingsModal } from '../../src/components/ui/SettingsModal';
 import { CrosshairHUD } from '../../src/components/ui/CrosshairHUD';
+import { MachineControlOverlay } from '../../src/components/ui/MachineControlOverlay';
+import { LiveTelemetryPanel } from '../../src/components/ui/machine-control/LiveTelemetryPanel';
+import { CoatingStationPanel } from '../../src/components/ui/machine-control/CoatingStationPanel';
+import { SensorStationPanel } from '../../src/components/ui/machine-control/SensorStationPanel';
+import {
+  LabModalShell,
+  MetricTile,
+  SegmentedTabs,
+  CompactSlider,
+  LabAccordionItem,
+} from '../../src/components/ui/primitives/LabUI';
+import { ChemicalDispenserModal } from '../../src/components/ui/ChemicalDispenserModal';
+import { WaterSinkModal } from '../../src/components/ui/WaterSinkModal';
+import { LabWorkbenchModal } from '../../src/components/ui/LabWorkbenchModal';
+import { CustomMaterialManagerModal } from '../../src/components/ui/CustomMaterialManagerModal';
+import { MachineCalibrationModal } from '../../src/components/ui/MachineCalibrationModal';
+import { HelpGuideModal } from '../../src/components/ui/HelpGuideModal';
+import { NpcDialogModal } from '../../src/components/ui/NpcDialogModal';
+import { ScientificRationaleModal } from '../../src/components/ui/ScientificRationaleModal';
+import { KnowledgePanel } from '../../src/components/ui/KnowledgePanel';
+import { VectorDesignModal } from '../../src/components/ui/VectorDesignModal';
+import { MaterialTestGridModal } from '../../src/components/ui/MaterialTestGridModal';
 import { CanvasContainer } from '../../src/components/3d/CanvasContainer';
 import { PlayerController } from '../../src/components/3d/PlayerController';
 import { DoraemonPlayer } from '../../src/components/3d/first-person/DoraemonPlayer';
 import { FirstPersonCatHands } from '../../src/components/3d/first-person/FirstPersonCatHands';
 import { OperatorHandsHUD } from '../../src/components/3d/characters/OperatorHandsHUD';
+import {
+  ProximityHtmlLabel,
+  ProximityGroup,
+  computeNextProximityVisible,
+} from '../../src/components/3d/utils/ProximityHtmlLabel';
+import {
+  AptomatCircuitBreaker,
+  CeilingLampsAptomatBreaker,
+} from '../../src/components/3d/environment/AptomatCircuitBreaker';
+import { MachinePowerSwitch } from '../../src/components/3d/environment/MachinePowerSwitch';
+import { ChemicalReagentRack } from '../../src/components/3d/ChemicalReagentRack';
+import { LabEquipmentRack } from '../../src/components/3d/LabEquipmentRack';
+import { LabSinkAndFaucet } from '../../src/components/3d/LabSinkAndFaucet';
+import { ProceduralStation } from '../../src/components/3d/fallbacks/ProceduralMachineBox';
+import { SafetyGearVisualizer } from '../../src/components/3d/characters/SafetyGearVisualizer';
+import { LabEngineerNPC } from '../../src/components/3d/characters/LabEngineerNPC';
+import { NpcInstructorDung } from '../../src/components/3d/NpcInstructorDung';
 
 export function registerAppModesTests(): void {
   describe('Engineering Direct Mode vs Training SOP vs Sandbox Mode', () => {
@@ -345,6 +384,285 @@ export function registerAppModesTests(): void {
       // Clean up back to engineering defaults
       store.setAppMode('engineering');
       store.closeActiveLabUI();
+    });
+
+    it('M7: Renders streamlined MachineControlOverlay Floating Drawer across Laser, Coating, and Sensor stations', () => {
+      const store = useLabStore.getState();
+
+      // Note: react-dom/server renderToStaticMarkup reads Zustand getInitialState() (45 W, 12 mm/s, 10 kHz, +0.0 mm, 1 pass)
+      const co2Html = renderToStaticMarkup(
+        React.createElement(MachineControlOverlay, { previewStationId: 'CO2_LASER' })
+      );
+      expect(co2Html.includes('data-testid="machine-control-drawer"')).toBe(true);
+      expect(co2Html.includes('data-testid="drawer-xray-btn"')).toBe(true);
+      expect(co2Html.includes('data-testid="drawer-collapse-btn"')).toBe(true);
+      expect(co2Html.includes('data-testid="drawer-close-btn"')).toBe(true);
+      expect(co2Html.includes('data-testid="drawer-tab-params"')).toBe(true);
+      expect(co2Html.includes('data-testid="drawer-tab-design"')).toBe(true);
+      expect(co2Html.includes('data-testid="drawer-tab-live"')).toBe(true);
+      expect(co2Html.includes('data-testid="machine-status-bar"')).toBe(true);
+      expect(co2Html.includes('data-testid="laser-guided-stepper"')).toBe(true);
+      expect(co2Html.includes('CO₂ Laser')).toBe(true);
+      expect(co2Html.includes('Thông số')).toBe(true);
+      expect(co2Html.includes('Thiết kế')).toBe(true);
+      expect(co2Html.includes('Trực tiếp')).toBe(true);
+      expect(co2Html.includes('Nguồn')).toBe(true);
+      expect(co2Html.includes('Nắp')).toBe(true);
+      expect(co2Html.includes('Chiller')).toBe(true);
+      expect(co2Html.includes('Hút khói')).toBe(true);
+      expect(co2Html.includes('Phôi')).toBe(true);
+      expect(co2Html.includes('Mẫu')).toBe(true);
+      expect(co2Html.includes('P·v·f')).toBe(true);
+      expect(co2Html.includes('Chạy')).toBe(true);
+      expect(co2Html.includes('45 W')).toBe(true);
+      expect(co2Html.includes('12 mm/s')).toBe(true);
+      expect(co2Html.includes('10 kHz')).toBe(true);
+      expect(co2Html.includes('+0.0 mm')).toBe(true);
+      expect(co2Html.includes('1 pass')).toBe(true);
+
+      const uvHtml = renderToStaticMarkup(
+        React.createElement(MachineControlOverlay, {
+          previewStationId: 'UV_LASER',
+          previewTab: 'design',
+        })
+      );
+      expect(uvHtml.includes('UV Laser')).toBe(true);
+      expect(uvHtml.includes('Frame [F]')).toBe(true);
+
+      const fiberLiveHtml = renderToStaticMarkup(
+        React.createElement(MachineControlOverlay, {
+          previewStationId: 'FIBER_LASER',
+          previewTab: 'live',
+        })
+      );
+      expect(fiberLiveHtml.includes('Fiber Laser')).toBe(true);
+      expect(fiberLiveHtml.includes('Độ sâu')).toBe(true);
+      expect(fiberLiveHtml.includes('Năng lượng')).toBe(true);
+      expect(fiberLiveHtml.includes('Rãnh Kerf')).toBe(true);
+      expect(fiberLiveHtml.includes('Fluence')).toBe(true);
+      expect(fiberLiveHtml.includes('Chồng lấp')).toBe(true);
+      expect(fiberLiveHtml.includes('Chất lượng')).toBe(true);
+
+      const coatingDrawerHtml = renderToStaticMarkup(
+        React.createElement(MachineControlOverlay, {
+          previewStationId: 'COATING_STATION',
+          previewTab: 'live',
+        })
+      );
+      expect(coatingDrawerHtml.includes('Coating')).toBe(true);
+      expect(coatingDrawerHtml.includes('Màng khô DFT')).toBe(true);
+
+      const sensorDrawerHtml = renderToStaticMarkup(
+        React.createElement(MachineControlOverlay, {
+          previewStationId: 'SENSOR_STATION',
+          previewTab: 'live',
+        })
+      );
+      expect(sensorDrawerHtml.includes('Sensors')).toBe(true);
+      expect(sensorDrawerHtml.includes('Interlock')).toBe(true);
+      expect(sensorDrawerHtml.includes('E-STOP')).toBe(true);
+
+      const liveMetricsStandalone = renderToStaticMarkup(
+        React.createElement(LiveTelemetryPanel, { targetMachineId: 'CO2_LASER' })
+      );
+      expect(liveMetricsStandalone.includes('J/mm')).toBe(true);
+      const coatingPanelHtml = renderToStaticMarkup(
+        React.createElement(CoatingStationPanel, { activeTab: 'params' })
+      );
+      expect(coatingPanelHtml.includes('Áp suất')).toBe(true);
+      const sensorPanelHtml = renderToStaticMarkup(
+        React.createElement(SensorStationPanel, { activeTab: 'params' })
+      );
+      expect(sensorPanelHtml.includes('Lưu lượng')).toBe(true);
+
+      store.setAppMode('engineering');
+      store.closeActiveLabUI();
+    });
+
+    it('M8: Renders unified LabUI primitives and Task 6 refactored modals cleanly in SSR', () => {
+      const store = useLabStore.getState();
+
+      // 1. LabUI primitives
+      const uiPrimitivesHtml = renderToStaticMarkup(
+        React.createElement(
+          LabModalShell,
+          {
+            isOpen: true,
+            onClose: () => {},
+            title: 'Test Modal Shell',
+            testId: 'test-lab-shell',
+          },
+          React.createElement(MetricTile, {
+            label: 'Công suất',
+            value: '45.0',
+            unit: 'W',
+          }),
+          React.createElement(SegmentedTabs, {
+            tabs: [
+              { id: 'a', label: 'Tab A' },
+              { id: 'b', label: 'Tab B' },
+            ],
+            activeTab: 'a',
+            onChange: () => {},
+          }),
+          React.createElement(CompactSlider, {
+            label: 'Tốc độ',
+            value: 100,
+            min: 10,
+            max: 500,
+            unit: 'mm/s',
+            onChange: () => {},
+          }),
+          React.createElement(
+            LabAccordionItem,
+            { title: 'Chi tiết', defaultOpen: true },
+            React.createElement('span', null, 'Accordion Body')
+          )
+        )
+      );
+      expect(uiPrimitivesHtml.includes('data-testid="test-lab-shell"')).toBe(true);
+      expect(uiPrimitivesHtml.includes('lab-glass')).toBe(true);
+      expect(uiPrimitivesHtml.includes('tabular-nums')).toBe(true);
+      expect(uiPrimitivesHtml.includes('Accordion Body')).toBe(true);
+
+      // 2. Modals with explicit preview flags (so SSR reads predictable initial state)
+      const designHtml = renderToStaticMarkup(
+        React.createElement(VectorDesignModal, { previewOpen: true })
+      );
+      expect(designHtml.includes('Vector Studio')).toBe(true);
+
+      const gridHtml = renderToStaticMarkup(
+        React.createElement(MaterialTestGridModal, { previewOpen: true })
+      );
+      expect(gridHtml.includes('Material Test Grid')).toBe(true);
+
+      const chemHtml = renderToStaticMarkup(
+        React.createElement(ChemicalDispenserModal, { previewOpen: true })
+      );
+      expect(chemHtml.includes('data-testid="chemical-dispenser-modal"')).toBe(true);
+      expect(chemHtml.includes('data-testid="sds-alerts-container"')).toBe(true);
+
+      const sinkHtml = renderToStaticMarkup(
+        React.createElement(WaterSinkModal, { previewOpen: true })
+      );
+      expect(sinkHtml.includes('data-testid="water-sink-modal"')).toBe(true);
+
+      const wbHtml = renderToStaticMarkup(
+        React.createElement(LabWorkbenchModal, { previewOpen: true, previewTableId: 'table_05' })
+      );
+      expect(wbHtml.includes('Động học Arrhenius')).toBe(true);
+
+      const matHtml = renderToStaticMarkup(
+        React.createElement(CustomMaterialManagerModal, { previewOpen: true })
+      );
+      expect(matHtml.includes('data-testid="custom-material-manager-modal"')).toBe(true);
+
+      const calHtml = renderToStaticMarkup(
+        React.createElement(MachineCalibrationModal, { previewOpen: true })
+      );
+      expect(calHtml.includes('data-testid="machine-calibration-modal"')).toBe(true);
+
+      const helpHtml = renderToStaticMarkup(
+        React.createElement(HelpGuideModal, { previewOpen: true })
+      );
+      expect(helpHtml.includes('Phím tắt')).toBe(true);
+
+      const npcHtml = renderToStaticMarkup(
+        React.createElement(NpcDialogModal, { previewOpen: true })
+      );
+      expect(npcHtml.includes('KS. Nguyễn Văn Dũng')).toBe(true);
+
+      const ratHtml = renderToStaticMarkup(
+        React.createElement(ScientificRationaleModal, { previewOpen: true })
+      );
+      expect(ratHtml.includes('Cơ sở thông số')).toBe(true);
+
+      const knowHtml = renderToStaticMarkup(
+        React.createElement(KnowledgePanel, { previewStationId: 'CO2_LASER' })
+      );
+      expect(knowHtml.includes('Nguyên lý')).toBe(true);
+      expect(knowHtml.includes('Cấu tạo')).toBe(true);
+      store.closeActiveLabUI();
+    });
+
+    it('M9: Validates Task 7 proximity visibility threshold, hysteresis, and 3D signage module integrity', () => {
+      // Far away & not hovered -> hidden
+      expect(
+        computeNextProximityVisible({
+          distance: 5.0,
+          wasVisible: false,
+          maxDistance: 3.2,
+          forceVisible: false,
+          hidden: false,
+        })
+      ).toBe(false);
+
+      // Enters <= 3.2m -> visible
+      expect(
+        computeNextProximityVisible({
+          distance: 3.1,
+          wasVisible: false,
+          maxDistance: 3.2,
+          forceVisible: false,
+          hidden: false,
+        })
+      ).toBe(true);
+
+      // Hysteresis keeps visible at 3.4m (< 3.2 + 0.25) when already visible
+      expect(
+        computeNextProximityVisible({
+          distance: 3.4,
+          wasVisible: true,
+          maxDistance: 3.2,
+          forceVisible: false,
+          hidden: false,
+        })
+      ).toBe(true);
+
+      // Exits once past maxDistance + 0.25 hysteresis
+      expect(
+        computeNextProximityVisible({
+          distance: 3.55,
+          wasVisible: true,
+          maxDistance: 3.2,
+          forceVisible: false,
+          hidden: false,
+        })
+      ).toBe(false);
+
+      // Hover forces visibility even from distance unless explicitly hidden
+      expect(
+        computeNextProximityVisible({
+          distance: 12.0,
+          wasVisible: false,
+          maxDistance: 3.2,
+          forceVisible: true,
+          hidden: false,
+        })
+      ).toBe(true);
+      expect(
+        computeNextProximityVisible({
+          distance: 1.0,
+          wasVisible: true,
+          maxDistance: 3.2,
+          forceVisible: true,
+          hidden: true,
+        })
+      ).toBe(false);
+
+      // Verify Task 7 refactored 3D components remain cleanly importable
+      expect(typeof ProximityHtmlLabel).toBe('function');
+      expect(typeof ProximityGroup).toBe('function');
+      expect(typeof AptomatCircuitBreaker).toBe('function');
+      expect(typeof CeilingLampsAptomatBreaker).toBe('function');
+      expect(typeof MachinePowerSwitch).toBe('function');
+      expect(typeof ChemicalReagentRack).toBe('function');
+      expect(typeof LabEquipmentRack).toBe('function');
+      expect(typeof LabSinkAndFaucet).toBe('function');
+      expect(typeof ProceduralStation).toBe('function');
+      expect(typeof SafetyGearVisualizer).toBe('function');
+      expect(typeof LabEngineerNPC).toBe('function');
+      expect(typeof NpcInstructorDung).toBe('function');
     });
   });
 }

@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useLabStore } from '../../../store/useLabStore';
 import { isLaserGogglesCompliant } from '../../../utils/sopEngine';
+import { ProximityGroup } from '../utils/ProximityHtmlLabel';
 
 interface SafetyGearVisualizerProps {
   position?: [number, number, number];
@@ -452,49 +453,35 @@ export function SafetyGearVisualizer({
       </group>
 
       {/* =======================================================================
-          5. LIVE OPERATOR PPE STATUS HOLOGRAPHIC FLOATING HUD BADGE
+          5. PROXIMITY OPERATOR PPE STATUS HUD BADGE (2 compact lines)
          ======================================================================= */}
-      <group position={[0, 2.3, 0]}>
+      <ProximityGroup
+        position={[0, 2.3, 0]}
+        maxDistance={3.5}
+        forceVisible={!isPPECompliant || activeFaults.length > 0 || interlockTriggered}
+      >
         <mesh material={hudBackdropMat}>
-          <planeGeometry args={[0.82, 0.28]} />
+          <planeGeometry args={[0.56, 0.14]} />
         </mesh>
         <SafeText
-          position={[0, 0.09, 0.005]}
-          fontSize={0.024}
-          color="#38bdf8"
+          position={[0, 0.028, 0.005]}
+          fontSize={0.021}
+          color="#f1f5f9"
           anchorX="center"
           anchorY="middle"
         >
-          OPERATOR PPE STATUS
+          {`Kính: ${operatorPPE?.gogglesWavelength || '1064nm'}`}
         </SafeText>
         <SafeText
-          position={[-0.35, 0.03, 0.005]}
-          fontSize={0.018}
-          color="#f1f5f9"
-          anchorX="left"
-          anchorY="middle"
-        >
-          • Goggles: OD7+ @ {operatorPPE?.gogglesWavelength || '1064nm'}
-        </SafeText>
-        <SafeText
-          position={[-0.35, -0.03, 0.005]}
-          fontSize={0.018}
-          color={isESDGloves ? '#38bdf8' : '#eab308'}
-          anchorX="left"
-          anchorY="middle"
-        >
-          • Gloves: {isESDGloves ? 'ESD Anti-Static' : 'Nomex Thermal Shield'}
-        </SafeText>
-        <SafeText
-          position={[-0.35, -0.09, 0.005]}
-          fontSize={0.018}
+          position={[0, -0.028, 0.005]}
+          fontSize={0.022}
           color={isPPECompliant ? '#34d399' : '#f87171'}
-          anchorX="left"
+          anchorX="center"
           anchorY="middle"
         >
-          • Compliance: {isPPECompliant ? 'PASS (READY FOR LASER JOB)' : 'WARNING: WAVELENGTH MISMATCH!'}
+          {isPPECompliant ? 'Trạng thái: PASS' : 'Trạng thái: WARN'}
         </SafeText>
-      </group>
+      </ProximityGroup>
     </group>
   );
 }

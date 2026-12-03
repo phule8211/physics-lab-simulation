@@ -1,9 +1,9 @@
-import React from 'react';
-import { Html } from '@react-three/drei';
+import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { SECOND_FLOOR_STATIONS } from '../../data/staircaseConfig';
-import { FlaskConical, AlertTriangle } from 'lucide-react';
+import { FlaskConical } from 'lucide-react';
+import { ProximityHtmlLabel } from './utils/ProximityHtmlLabel';
 
 interface ChemicalReagentRackProps {
   position?: [number, number, number];
@@ -26,7 +26,17 @@ export function ChemicalReagentRack(props: ChemicalReagentRackProps = {}) {
     }))
   );
 
-  const totalLiquid = chemicalBeaker.hcl + chemicalBeaker.hno3 + chemicalBeaker.h2o2 + chemicalBeaker.water;
+  const [hovered, setHovered] = useState(false);
+
+  const totalLiquid =
+    chemicalBeaker.hcl +
+    chemicalBeaker.hno3 +
+    chemicalBeaker.h2o2 +
+    (chemicalBeaker.hfBoe ?? 0) +
+    (chemicalBeaker.acetone ?? 0) +
+    (chemicalBeaker.ipa ?? 0) +
+    (chemicalBeaker.photoresist ?? 0) +
+    chemicalBeaker.water;
 
   if (!visible) return null;
 
@@ -36,6 +46,15 @@ export function ChemicalReagentRack(props: ChemicalReagentRackProps = {}) {
       rotation={rotation}
       scale={scale}
       frustumCulled={false}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        setHovered(false);
+        document.body.style.cursor = 'auto';
+      }}
       onClick={(e) => {
         e.stopPropagation();
         openChemicalModal();
@@ -258,38 +277,21 @@ export function ChemicalReagentRack(props: ChemicalReagentRackProps = {}) {
       </group>
 
       {/* =========================================================================
-          4. FLOATING OVERHEAD INTERACTIVE PROMPT
+          4. PROXIMITY INTERACTIVE LABEL
          ========================================================================= */}
-      <Html position={[0, 2.15, 0]} center distanceFactor={7} style={{ pointerEvents: 'none' }}>
-        <div
-          onClick={(e) => {
-            e.stopPropagation();
-            openChemicalModal();
-          }}
-          className={`cursor-pointer pointer-events-auto transition-all duration-200 transform hover:scale-105 select-none ${
-            isChemicalModalOpen ? 'hidden' : 'block'
-          }`}
-        >
-          <div className="glass-panel px-3.5 py-2 rounded-2xl border border-amber-500/60 shadow-2xl backdrop-blur-md flex items-center space-x-2.5 whitespace-nowrap bg-slate-950/85 hover:border-amber-400 hover:shadow-amber-500/30">
-            <div className="w-6 h-6 rounded-full bg-amber-500/20 border border-amber-500/60 flex items-center justify-center text-amber-400">
-              <FlaskConical className="w-3.5 h-3.5 animate-pulse" />
-            </div>
-            <div className="flex flex-col">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-xs font-bold text-white tracking-wide">
-                  Giá Hóa Chất (HCl, HNO3, H2O2)
-                </span>
-                <span className="px-1 py-0.2 rounded bg-red-500/20 text-red-300 text-[9px] font-mono border border-red-400/40">
-                  Axit
-                </span>
-              </div>
-              <span className="text-[10px] text-amber-300 font-mono">
-                Nhấn [E] để lấy & pha hóa chất vào cốc to ({totalLiquid}/500mL)
-              </span>
-            </div>
-          </div>
-        </div>
-      </Html>
+      <ProximityHtmlLabel
+        position={[0, 2.15, 0]}
+        hovered={hovered}
+        hidden={isChemicalModalOpen}
+        icon={<FlaskConical className="w-3.5 h-3.5" />}
+        label="Hóa chất"
+        status={`${totalLiquid}/${chemicalBeaker.capacity || 500}mL`}
+        accentColor="amber"
+        onClick={(e) => {
+          e.stopPropagation();
+          openChemicalModal();
+        }}
+      />
     </group>
   );
 }

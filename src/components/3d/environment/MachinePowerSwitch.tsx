@@ -161,34 +161,25 @@ export function MachinePowerSwitch({
         />
       </group>
 
-      {/* 4. Hover Floating HUD Tooltip */}
+      {/* 4. Hover Minimalist Tooltip */}
       {hovered && (
-        <group position={[0, 0.22, 0.08]}>
+        <group position={[0, 0.2, 0.06]}>
           <mesh>
-            <boxGeometry args={[0.42, 0.09, 0.01]} />
-            <meshStandardMaterial color="#020617" roughness={0.2} metalness={0.9} />
+            <boxGeometry args={[0.14, 0.055, 0.01]} />
+            <meshStandardMaterial color="#020617" roughness={0.25} metalness={0.85} />
           </mesh>
-          <mesh position={[0, 0, -0.006]}>
-            <boxGeometry args={[0.43, 0.1, 0.008]} />
-            <meshBasicMaterial color={isPowered ? '#22c55e' : '#ef4444'} />
+          <mesh position={[0, 0, -0.005]}>
+            <boxGeometry args={[0.148, 0.062, 0.006]} />
+            <meshBasicMaterial color={isPowered ? '#10b981' : '#ef4444'} />
           </mesh>
           <SafeText
-            position={[0, 0.016, 0.008]}
+            position={[0, 0, 0.008]}
             fontSize={0.026}
-            color="#ffffff"
+            color={isPowered ? '#34d399' : '#f87171'}
             anchorX="center"
             anchorY="middle"
           >
-            {isPowered ? '⚡ NGUỒN: ĐANG BẬT' : '⛔ NGUỒN: ĐANG TẮT'}
-          </SafeText>
-          <SafeText
-            position={[0, -0.02, 0.008]}
-            fontSize={0.018}
-            color="#38bdf8"
-            anchorX="center"
-            anchorY="middle"
-          >
-            [Click chuột để {isPowered ? 'Tắt' : 'Bật'} nguồn]
+            {isPowered ? 'ON' : 'OFF'}
           </SafeText>
         </group>
       )}

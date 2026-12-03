@@ -1,11 +1,6 @@
 import React, { useRef, useState } from 'react';
-
 import { useFrame } from '@react-three/fiber';
-
 import * as THREE from 'three';
-
-import { Html } from '@react-three/drei';
-
 import { useShallow } from 'zustand/react/shallow';
 
 import { useLabStore, playerWorldState } from '../../store/useLabStore';
@@ -15,7 +10,8 @@ import { MEZZANINE_CONFIG } from '../../data/staircaseConfig';
 
 import { resolveMovementWithCollisions } from './CollisionManager';
 
-import { MessageSquareText, Sparkles, FlaskConical, Activity, CheckCircle2 } from 'lucide-react';
+import { MessageSquareText } from 'lucide-react';
+import { ProximityHtmlLabel } from './utils/ProximityHtmlLabel';
 
 interface Waypoint {
 
@@ -508,11 +504,24 @@ export function NpcInstructorDung() {
 
   });
 
+  const [hovered, setHovered] = useState(false);
+
   return (
 
     <group
 
       ref={rootRef}
+
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+        document.body.style.cursor = 'pointer';
+      }}
+
+      onPointerOut={() => {
+        setHovered(false);
+        document.body.style.cursor = 'auto';
+      }}
 
       onClick={(e) => {
 
@@ -1092,98 +1101,28 @@ export function NpcInstructorDung() {
 
       </group>
 
-      {/* =========================================================================
-
-          2. FLOATING OVERHEAD INTERACTIVE PROMPT WITH DYNAMIC STATUS
-
-         ========================================================================= */}
-
-      <Html position={[0, 2.15, 0]} center distanceFactor={7} style={{ pointerEvents: 'none' }}>
-
-        <div
-
-          onClick={(e) => {
-
-            e.stopPropagation();
-
-            openNpcDialog();
-            if (activeFaults.length > 0) {
-              setNpcTopic('SOP_FAULT_DIAGNOSTICS');
-            }
-
-          }}
-
-          className={`cursor-pointer pointer-events-auto transition-all duration-200 transform hover:scale-105 select-none ${
-
-            isNpcDialogOpen ? 'hidden' : 'block'
-
-          }`}
-
-        >
-
-          <div className={`glass-panel px-4 py-2.5 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center space-x-3 whitespace-nowrap bg-slate-950/90 hover:border-lab-cyan hover:shadow-lab-cyan/40 ${
-            activeFaults.length > 0 ? 'border-rose-500/80' : 'border-lab-cyan/60'
-          }`}>
-
-            <div className="w-7 h-7 rounded-xl bg-lab-cyan/20 border border-lab-cyan/60 flex items-center justify-center text-lab-cyan flex-shrink-0">
-
-              <MessageSquareText className="w-4 h-4 animate-pulse" />
-
-            </div>
-
-            <div className="flex flex-col">
-
-              <div className="flex items-center space-x-2">
-
-                <span className="text-xs font-bold text-white tracking-wide">
-
-                  KS. Nguyễn Văn Dũng
-
-                </span>
-
-                <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border flex items-center space-x-1 ${
-                  activeFaults.length > 0
-                    ? 'bg-rose-500/25 text-rose-200 border-rose-400/60'
-                    : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-                }`}>
-
-                  <Activity className="w-2.5 h-2.5 animate-spin" />
-
-                  <span>
-                    {activeFaults.length > 0
-                      ? `⚠ ${FAULT_SCENARIOS[activeFaults[0]].shortTitle}`
-                      : `SOP ${sopScore}đ`}
-                  </span>
-
-                </span>
-
-              </div>
-
-              <span className="text-[10px] text-slate-300 font-mono flex items-center space-x-1 mt-0.5 max-w-[260px] truncate">
-
-                <Sparkles className="w-3 h-3 text-amber-400 flex-shrink-0" />
-
-                <span>
-                  {activeFaults.length > 0
-                    ? FAULT_SCENARIOS[activeFaults[0]].npcDungAdvice
-                    : currentTaskTitle}
-                </span>
-
-              </span>
-
-              <span className="text-[9px] text-lab-cyan font-mono mt-0.5">
-
-                Nhấn [E] hoặc Click để trò chuyện & hỏi đáp
-
-              </span>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </Html>
+      {/* 2. PROXIMITY OVERHEAD PILL */}
+      <ProximityHtmlLabel
+        position={[0, 2.15, 0]}
+        maxDistance={3.5}
+        hovered={hovered}
+        hidden={isNpcDialogOpen}
+        icon={<MessageSquareText className="w-3.5 h-3.5" />}
+        label="KS. Dũng"
+        status={
+          activeFaults.length > 0
+            ? `${activeFaults.length} sự cố`
+            : `SOP ${sopScore}đ`
+        }
+        accentColor={activeFaults.length > 0 ? 'rose' : 'cyan'}
+        onClick={(e) => {
+          e.stopPropagation();
+          openNpcDialog();
+          if (activeFaults.length > 0) {
+            setNpcTopic('SOP_FAULT_DIAGNOSTICS');
+          }
+        }}
+      />
 
     </group>
 

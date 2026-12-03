@@ -34,6 +34,7 @@ import {
   exportToGcode,
   validateGcodeSyntax,
 } from '../../utils/camExporter';
+import { CompactSlider, MetricTile, SegmentedTabs } from './primitives/LabUI';
 
 const SAMPLE_SVG_BRACKET = `<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="60mm" viewBox="0 0 80 60">
   <g id="CUT_OUTER" stroke="#ff0000">
@@ -324,7 +325,6 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
     if (!file) return;
     const text = await file.text();
     const lower = file.name.toLowerCase();
-    // Offload large CAD documents (> 5,000 segments / > 60 KB) to the simulation Web Worker
     if (text.length > 60_000) {
       setIsParsingCad(true);
       try {
@@ -381,15 +381,13 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
     physics: liveSim,
   };
 
-  // SVG Toolpath preview geometry computation (Cutting + Rapid travel moves)
   const previewGeometry = useMemo(() => {
-    const svgW = 460;
-    const svgH = 260;
+    const svgW = 520;
+    const svgH = 300;
     const pad = 22;
     const bb = processedDoc.bboxMm;
     const spanX = Math.max(10, bb.widthMm);
     const spanY = Math.max(10, bb.heightMm);
-    // Include (0,0) origin so rapid entry line from (0,0) is always visible
     const minX = Math.min(0, bb.minX) - spanX * 0.08;
     const maxX = Math.max(0, bb.maxX) + spanX * 0.08;
     const minY = Math.min(0, bb.minY) - spanY * 0.08;
@@ -429,7 +427,7 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
         .join(' ');
 
       const op = layer?.operation ?? poly.operation;
-      const color = op === 'ENGRAVE' ? '#06b6d4' : op === 'SCORE' ? '#a855f7' : '#f59e0b';
+      const color = op === 'ENGRAVE' ? '#22b8cf' : op === 'SCORE' ? '#a855f7' : '#f59e0b';
       cuttingPaths.push({ d, color, id: poly.id });
       curPt = poly.pointsMm[poly.pointsMm.length - 1];
     }
@@ -440,8 +438,8 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
 
   return (
     <div data-testid="cad-cam-studio-tab" className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      {/* LEFT: Drag & Drop + Toolpath Visualizer (G0 vs G1) */}
-      <div className="lg:col-span-7 flex flex-col gap-3">
+      {/* LEFT: Priority Large Toolpath Canvas + Import Strip */}
+      <div className="lg:col-span-8 flex flex-col gap-3">
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -453,10 +451,10 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
             setIsDragging(false);
             handleFiles(e.dataTransfer.files);
           }}
-          className={`p-3 rounded-2xl border-2 border-dashed transition-all flex flex-wrap items-center justify-between gap-2 ${
+          className={`px-3 py-2 rounded-xl border border-dashed flex flex-wrap items-center justify-between gap-2 transition-colors ${
             isDragging
-              ? 'border-cyan-400 bg-cyan-500/15'
-              : 'border-slate-700 bg-slate-950/70 hover:border-slate-600'
+              ? 'border-lab-accent bg-lab-accent/15'
+              : 'border-white/[0.14] bg-white/[0.02]'
           }`}
         >
           <input
@@ -466,88 +464,81 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
             className="hidden"
             onChange={(e) => handleFiles(e.target.files)}
           />
-          <div className="flex items-center gap-2.5 text-xs">
-            <div className="p-2 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-              <Upload className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="font-bold text-white">Kéo-thả hoặc chọn file `.SVG` / `.DXF`</div>
-              <div className="text-[11px] text-slate-400 font-mono">
-                {isParsingCad ? (
-                  <span className="text-cyan-300 animate-pulse">Đang giải mã CAD trong Web Worker...</span>
-                ) : (
-                  <>
-                    Đang mở: <b className="text-cyan-300">{processedDoc.fileName}</b> ({processedDoc.sourceFormat})
-                  </>
-                )}
-              </div>
-            </div>
+          <div className="flex items-center gap-2 min-w-0 text-xs">
+            <Upload className="w-3.5 h-3.5 text-lab-accent shrink-0" />
+            <span className="font-mono text-white truncate">
+              {isParsingCad ? 'Parsing Worker...' : processedDoc.fileName}
+            </span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300">
+              {processedDoc.sourceFormat}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="flex items-center gap-1.5 text-[11px]">
             <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-2.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold"
+              className="px-2.5 py-1 rounded-lg bg-lab-accent hover:bg-cyan-400 text-slate-950 font-semibold transition-colors"
             >
-              Chọn tệp...
+              Import SVG/DXF
             </button>
             <button
+              type="button"
               onClick={() => loadRawFileContent(SAMPLE_SVG_BRACKET, 'bracket_80x60mm.svg')}
-              className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 font-mono"
+              className="px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-amber-300 font-mono"
             >
-              Mẫu SVG
+              SVG
             </button>
             <button
+              type="button"
               onClick={() => loadRawFileContent(SAMPLE_DXF_GEAR_PLATE, 'plate_60x40mm.dxf')}
-              className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-mono"
+              className="px-2 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-emerald-300 font-mono"
             >
-              Mẫu DXF
+              DXF
             </button>
           </div>
         </div>
 
-        {/* Warnings if any */}
         {processedDoc.warnings.length > 0 && (
-          <div className="p-2 rounded-xl bg-amber-950/40 border border-amber-500/50 text-xs text-amber-200 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-            <span>{processedDoc.warnings.join(' ')}</span>
+          <div className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-400/35 text-[11px] text-amber-200 flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate">{processedDoc.warnings[0]}</span>
           </div>
         )}
 
-        {/* Toolpath SVG Preview Canvas */}
-        <div className="p-3 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2">
+        {/* Prominent Toolpath SVG Canvas */}
+        <div className="lab-glass-subtle rounded-2xl p-3 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
             <div className="flex items-center gap-3">
               <span className="text-amber-300 flex items-center gap-1">
-                <span className="w-3 h-0.5 bg-amber-400 inline-block" /> G1 Cắt
+                <span className="w-2.5 h-0.5 bg-amber-400 inline-block" /> Cut
               </span>
               <span className="text-cyan-300 flex items-center gap-1">
-                <span className="w-3 h-0.5 bg-cyan-400 inline-block" /> G1 Khắc
+                <span className="w-2.5 h-0.5 bg-cyan-400 inline-block" /> Engrave
               </span>
-              <span className="text-purple-300 flex items-center gap-1">
-                <span className="w-3 h-0.5 bg-purple-400 inline-block" /> G1 Score
+              <span className="text-violet-300 flex items-center gap-1">
+                <span className="w-2.5 h-0.5 bg-violet-400 inline-block" /> Score
               </span>
               <span className="text-rose-300 flex items-center gap-1">
-                <span className="w-3 border-t border-dashed border-rose-400 inline-block" /> G0 Rapid
+                <span className="w-2.5 border-t border-dashed border-rose-400 inline-block" /> G0
               </span>
             </div>
 
-            <label className="flex items-center gap-1.5 cursor-pointer text-slate-300">
+            <label className="flex items-center gap-1.5 cursor-pointer text-slate-300 font-sans">
               <input
                 type="checkbox"
                 checked={showRapidMoves}
                 onChange={(e) => setShowRapidMoves(e.target.checked)}
                 className="accent-rose-400"
               />
-              <span>Hiện G0 Rapid</span>
+              <span>Hiện G0</span>
             </label>
           </div>
 
           <svg
             viewBox={`0 0 ${previewGeometry.svgW} ${previewGeometry.svgH}`}
-            className="w-full h-56 bg-[#070b14] rounded-xl border border-slate-800"
+            className="w-full h-64 sm:h-72 bg-lab-bg/90 rounded-xl border border-white/[0.06]"
           >
-            {/* Origin crosshair */}
             <line
               x1={previewGeometry.originPt[0] - 8}
               y1={previewGeometry.originPt[1]}
@@ -565,7 +556,6 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
               strokeWidth={1.2}
             />
 
-            {/* Rapid travel moves (G0) */}
             {showRapidMoves &&
               previewGeometry.rapidSegments.map((seg, i) => (
                 <line
@@ -577,11 +567,10 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
                   stroke="#f43f5e"
                   strokeWidth={1}
                   strokeDasharray="4 3"
-                  strokeOpacity={0.65}
+                  strokeOpacity={0.6}
                 />
               ))}
 
-            {/* Cutting / engraving moves (G1) */}
             {previewGeometry.cuttingPaths.map((p) => (
               <path
                 key={p.id}
@@ -595,110 +584,89 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
             ))}
           </svg>
 
-          {/* Quantitative CAM Metrics Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
-            <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-              <span className="text-slate-400 block text-[10px]">Kích thước thực:</span>
-              <b className="text-white">
-                {processedDoc.bboxMm.widthMm.toFixed(2)} × {processedDoc.bboxMm.heightMm.toFixed(2)} mm
-              </b>
-            </div>
-            <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-              <span className="text-slate-400 block text-[10px]">Tổng dài cắt G1:</span>
-              <b className="text-amber-300">{processedDoc.cuttingLengthMm.toFixed(1)} mm</b>
-            </div>
-            <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-              <span className="text-slate-400 block text-[10px]">Quãng nhảy G0:</span>
-              <b className="text-rose-300">{processedDoc.rapidTravelLengthMm.toFixed(1)} mm</b>
-            </div>
-            <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-              <span className="text-slate-400 block text-[10px]">Thời gian (có gia tốc):</span>
-              <b className="text-emerald-300">~{processedDoc.estimatedMachiningSeconds.toFixed(1)} s</b>
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <MetricTile
+              label="Kích thước"
+              value={`${processedDoc.bboxMm.widthMm.toFixed(1)}×${processedDoc.bboxMm.heightMm.toFixed(1)}`}
+              unit="mm"
+            />
+            <MetricTile
+              label="Cắt G1"
+              value={processedDoc.cuttingLengthMm.toFixed(1)}
+              unit="mm"
+              valueClassName="text-amber-300"
+            />
+            <MetricTile
+              label="Nhảy G0"
+              value={processedDoc.rapidTravelLengthMm.toFixed(1)}
+              unit="mm"
+              valueClassName="text-rose-300"
+            />
+            <MetricTile
+              label="Thời gian"
+              value={`~${processedDoc.estimatedMachiningSeconds.toFixed(1)}`}
+              unit="s"
+              valueClassName="text-emerald-300"
+            />
           </div>
         </div>
       </div>
 
-      {/* RIGHT: Origin/Scale, Layer Mapping, Firmware & CAM Export */}
-      <div className="lg:col-span-5 flex flex-col gap-3">
-        {/* Transform & Origin Box */}
-        <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5 text-xs font-mono">
-          <div className="font-bold text-white uppercase">Căn chỉnh gốc tọa độ & Tỉ lệ</div>
-
-          <div className="grid grid-cols-3 gap-1.5">
-            {(
-              [
-                ['CENTER', 'Tâm (0,0)'],
-                ['BOTTOM_LEFT', 'Góc Dưới-Trái'],
-                ['KEEP', 'Giữ gốc file'],
-              ] as const
-            ).map(([mode, label]) => (
-              <button
-                key={mode}
-                onClick={() => setOriginMode(mode)}
-                className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold transition-all ${
-                  originMode === mode
-                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
-                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <label className="flex flex-col gap-1">
-            <span className="text-slate-400 text-[11px]">
-              Tỉ lệ kích thước (Scale): <b className="text-cyan-300">{scalePercent}%</b>
-            </span>
-            <input
-              type="range"
-              min={20}
-              max={300}
-              step={5}
-              value={scalePercent}
-              onChange={(e) => setScalePercent(Number(e.target.value))}
-              className="w-full h-1.5 bg-slate-800 rounded-lg accent-cyan-400 cursor-pointer"
-            />
-          </label>
+      {/* RIGHT: Compact Parameter Sidebar */}
+      <div className="lg:col-span-4 flex flex-col gap-3">
+        <div className="lab-glass-subtle rounded-2xl p-3 flex flex-col gap-2.5">
+          <SegmentedTabs<CadOriginMode>
+            fullWidth
+            tabs={[
+              { id: 'CENTER', label: 'Tâm' },
+              { id: 'BOTTOM_LEFT', label: 'Góc' },
+              { id: 'KEEP', label: 'Gốc file' },
+            ]}
+            activeTab={originMode}
+            onChange={setOriginMode}
+          />
+          <CompactSlider
+            label="Tỉ lệ"
+            value={scalePercent}
+            min={20}
+            max={300}
+            step={5}
+            unit="%"
+            onChange={setScalePercent}
+          />
         </div>
 
-        {/* Layers Table */}
-        <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-white uppercase">
+        <div className="lab-glass-subtle rounded-2xl p-3 flex flex-col gap-2">
+          <div className="flex items-center justify-between text-[11px] font-medium text-lab-muted uppercase tracking-wider">
             <span className="flex items-center gap-1.5">
-              <Layers className="w-4 h-4 text-amber-400" />
-              Gán Layer ({processedDoc.layers.length})
+              <Layers className="w-3.5 h-3.5 text-amber-400" /> Layers ({processedDoc.layers.length})
             </span>
           </div>
-          <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+          <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
             {processedDoc.layers.map((layer) => (
               <div
                 key={layer.id}
-                className="p-1.5 px-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-[11px] font-mono"
+                className="px-2 py-1 rounded-lg bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-2 text-[11px] font-mono"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <button
+                    type="button"
                     onClick={() => handleToggleLayerVisibility(layer.name)}
                     className="text-slate-400 hover:text-white"
-                    title="Bật/tắt layer"
                   >
-                    {layer.visible ? <Eye className="w-3.5 h-3.5 text-cyan-300" /> : <EyeOff className="w-3.5 h-3.5" />}
+                    {layer.visible ? (
+                      <Eye className="w-3 h-3 text-lab-accent" />
+                    ) : (
+                      <EyeOff className="w-3 h-3" />
+                    )}
                   </button>
-                  <span
-                    className="w-2 h-2 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: layer.colorHex }}
-                  />
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: layer.colorHex }} />
                   <span className="truncate text-white">{layer.name}</span>
-                  <span className="text-slate-500">({layer.strokeCount})</span>
                 </div>
-
                 <select
                   value={layer.operation}
-                  onChange={(e) =>
-                    handleLayerOpChange(layer.name, e.target.value as CadLayerOperation)
-                  }
-                  className="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-amber-300 text-[10px]"
+                  onChange={(e) => handleLayerOpChange(layer.name, e.target.value as CadLayerOperation)}
+                  className="px-1.5 py-0.5 rounded bg-lab-bg border border-white/[0.1] text-amber-300 text-[10px]"
                 >
                   <option value="CUT">CUT</option>
                   <option value="ENGRAVE">ENGRAVE</option>
@@ -709,46 +677,34 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
           </div>
         </div>
 
-        {/* CAM G-code Settings & Export */}
-        <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5 text-xs font-mono">
-          <div className="flex items-center justify-between">
-            <span className="font-bold text-white uppercase flex items-center gap-1.5">
-              <FileCode2 className="w-4 h-4 text-emerald-400" />
-              Xuất G-code & Recipe Máy thật
+        <div className="lab-glass-subtle rounded-2xl p-3 flex flex-col gap-2.5 text-xs">
+          <div className="flex items-center justify-between text-[11px] font-mono">
+            <span className="font-sans font-medium text-white flex items-center gap-1.5">
+              <FileCode2 className="w-3.5 h-3.5 text-emerald-400" /> Export CAM
             </span>
-            <span className="text-[10px] text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" />
-              {gcodeCheck.valid ? `${gcodeCheck.lineCount} dòng chuẩn` : 'Kiểm tra G-code'}
+            <span className="text-emerald-400">
+              {gcodeCheck.valid ? `${gcodeCheck.lineCount}L` : 'Check'}
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-[11px]">
-            <label className="flex flex-col gap-1">
-              <span className="text-slate-400 text-[10px]">Firmware:</span>
-              <select
-                value={firmware}
-                onChange={(e) => setFirmware(e.target.value as GcodeFirmware)}
-                className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-cyan-300"
-              >
-                <option value="GRBL">GRBL 1.1</option>
-                <option value="MARLIN">Marlin Laser</option>
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-slate-400 text-[10px]">Chế độ tia:</span>
-              <select
-                value={useM4 ? 'M4' : 'M3'}
-                onChange={(e) => setUseM4(e.target.value === 'M4')}
-                className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300"
-              >
-                <option value="M4">M4 Dynamic</option>
-                <option value="M3">M3 Constant</option>
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-slate-400 text-[10px]">Z-Step/pass (mm):</span>
+          <div className="grid grid-cols-3 gap-1.5 text-[11px] font-mono">
+            <select
+              value={firmware}
+              onChange={(e) => setFirmware(e.target.value as GcodeFirmware)}
+              className="px-2 py-1.5 rounded-lg bg-lab-bg border border-white/[0.1] text-cyan-300"
+            >
+              <option value="GRBL">GRBL</option>
+              <option value="MARLIN">Marlin</option>
+            </select>
+            <select
+              value={useM4 ? 'M4' : 'M3'}
+              onChange={(e) => setUseM4(e.target.value === 'M4')}
+              className="px-2 py-1.5 rounded-lg bg-lab-bg border border-white/[0.1] text-amber-300"
+            >
+              <option value="M4">M4 Dyn</option>
+              <option value="M3">M3 Cst</option>
+            </select>
+            <div className="relative">
               <input
                 type="number"
                 min={0}
@@ -756,21 +712,26 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
                 step={0.1}
                 value={zStepDownMm}
                 onChange={(e) => setZStepDownMm(Math.max(0, Number(e.target.value) || 0))}
-                className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white select-text"
+                className="w-full px-2 py-1.5 pr-7 rounded-lg bg-lab-bg border border-white/[0.1] text-white tabular-nums"
               />
-            </label>
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400">
+                mm
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              onClick={handleApplyTo3DMachine}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Nạp File CAD Này Vào Bàn Cắt 3D</span>
-            </button>
+          <button
+            type="button"
+            onClick={handleApplyTo3DMachine}
+            className="w-full py-2 rounded-xl bg-lab-accent hover:bg-cyan-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Nạp vào bàn 3D</span>
+          </button>
 
+          <div className="grid grid-cols-3 gap-1.5 text-[11px]">
             <button
+              type="button"
               onClick={() =>
                 triggerTextDownload(
                   `${processedDoc.fileName.replace(/\.[^.]+$/, '')}.gcode`,
@@ -778,13 +739,13 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
                   'text/plain'
                 )
               }
-              className="flex-1 py-2 px-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-300 font-bold text-[11px] flex items-center justify-center gap-1"
+              className="py-1.5 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 font-medium flex items-center justify-center gap-1"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>.GCODE</span>
+              <Download className="w-3 h-3" />
+              <span>G-Code</span>
             </button>
-
             <button
+              type="button"
               onClick={() =>
                 triggerTextDownload(
                   `${processedDoc.fileName.replace(/\.[^.]+$/, '')}_recipe.json`,
@@ -792,13 +753,13 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
                   'application/json'
                 )
               }
-              className="flex-1 py-2 px-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/50 text-cyan-300 font-bold text-[11px] flex items-center justify-center gap-1"
+              className="py-1.5 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-cyan-200 font-medium flex items-center justify-center gap-1"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Recipe .JSON</span>
+              <Download className="w-3 h-3" />
+              <span>.JSON</span>
             </button>
-
             <button
+              type="button"
               onClick={() =>
                 triggerTextDownload(
                   `${processedDoc.fileName.replace(/\.[^.]+$/, '')}_recipe.csv`,
@@ -806,23 +767,24 @@ export const CadCamStudioTab: React.FC<CadCamStudioTabProps> = ({ onLoadedToMach
                   'text/csv'
                 )
               }
-              className="flex-1 py-2 px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-300 font-bold text-[11px] flex items-center justify-center gap-1"
+              className="py-1.5 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-emerald-200 font-medium flex items-center justify-center gap-1"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Recipe .CSV</span>
+              <Download className="w-3 h-3" />
+              <span>.CSV</span>
             </button>
           </div>
 
           <button
+            type="button"
             onClick={() => setShowGcodePreview((v) => !v)}
-            className="w-full py-1 text-[10px] text-slate-400 hover:text-cyan-300 flex items-center justify-center gap-1"
+            className="w-full py-1 text-[10px] text-slate-400 hover:text-lab-accent flex items-center justify-center gap-1"
           >
             <Code2 className="w-3 h-3" />
-            <span>{showGcodePreview ? 'Ẩn xem trước G-code' : 'Xem trước mã G-code xuất ra'}</span>
+            <span>{showGcodePreview ? 'Ẩn G-code' : 'Xem G-code'}</span>
           </button>
 
           {showGcodePreview && (
-            <pre className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] text-emerald-300 max-h-36 overflow-y-auto select-text whitespace-pre-wrap">
+            <pre className="p-2 rounded-lg bg-lab-bg border border-white/[0.08] text-[10px] font-mono text-emerald-300 max-h-32 overflow-y-auto select-text whitespace-pre-wrap">
               {generatedGcode.split('\n').slice(0, 35).join('\n')}
             </pre>
           )}

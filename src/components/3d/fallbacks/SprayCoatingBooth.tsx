@@ -261,13 +261,14 @@ export function SprayCoatingBooth() {
         {/* Booth Signboard */}
         <group position={[0, 3.8, 1.02]}>
           <Text
-            fontSize={0.16}
+            fontSize={0.12}
             color="#38bdf8"
+            fillOpacity={0.55}
             anchorX="center"
             anchorY="middle"
             font={undefined}
           >
-            WATER-WASH SPRAY COATING BOOTH
+            COATING 395nm
           </Text>
         </group>
       </group>
@@ -485,27 +486,27 @@ export function SprayCoatingBooth() {
           </mesh>
 
           {/* Console Text Information */}
-          <group position={[0, 0.12, 0.05]}>
-            <Text fontSize={0.035} color="#38bdf8" anchorX="center" anchorY="middle">
-              COATING CONTROL CONSOLE
+          <group position={[0, 0.1, 0.05]}>
+            <Text fontSize={0.032} color="#38bdf8" anchorX="center" anchorY="middle">
+              COATING TERMINAL
             </Text>
             <Text
-              position={[0, -0.07, 0]}
+              position={[0, -0.065, 0]}
               fontSize={0.026}
               color="#f8fafc"
               anchorX="center"
               anchorY="middle"
             >
-              {`SƠN: ${finishConfig.name.slice(0, 24)}...`}
+              {finishConfig.name.slice(0, 20)}
             </Text>
             <Text
-              position={[0, -0.13, 0]}
+              position={[0, -0.125, 0]}
               fontSize={0.025}
               color={coatingCoverage >= 100 ? '#34d399' : '#fbbf24'}
               anchorX="center"
               anchorY="middle"
             >
-              {`ĐỘ PHỦ: ${coatingCoverage.toFixed(0)}% • DFT: ${coatingPhysics.dryFilmThicknessUm}µm • UV: ${curingProgress.toFixed(0)}%`}
+              {`${coatingCoverage.toFixed(0)}% · ${coatingPhysics.dryFilmThicknessUm}µm · UV ${curingProgress.toFixed(0)}%`}
             </Text>
           </group>
         </group>

@@ -1,12 +1,10 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
-  ArrowLeft,
   ArrowRight,
   BookOpen,
-  CheckCircle2,
   Grid3X3,
-  Sliders,
+  HelpCircle,
   Sparkles,
   Wrench,
 } from 'lucide-react';
@@ -16,268 +14,55 @@ import { LiveTelemetryPanel } from './LiveTelemetryPanel';
 
 interface LaserParameterPanelProps {
   targetMachineId: MachineId;
-  variant: 'guided' | 'pro';
+  variant?: 'guided' | 'pro';
   onPrev?: () => void;
   onNext?: () => void;
 }
 
-/**
- * Laser process parameter sliders (Power P, Scan Speed v, Pulse Frequency f),
- * AI parameter recommendation preset bar, and composed LiveTelemetryPanel.
- */
-export const LaserParameterPanel: React.FC<LaserParameterPanelProps> = ({
-  targetMachineId,
-  variant,
-  onPrev,
-  onNext,
-}) => {
-  if (variant === 'pro') {
-    return (
-      <>
-        <SmartPresetBanner targetMachineId={targetMachineId} variant="pro" />
-        <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-col gap-2.5">
-          <CalibrationProfileStrip targetMachineId={targetMachineId} />
-          <ParameterSlidersRow targetMachineId={targetMachineId} variant="pro" />
-          <LiveTelemetryPanel targetMachineId={targetMachineId} variant="pro" />
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col gap-3">
-      <div className="p-2 px-3 rounded-lg bg-cyan-950/30 border border-cyan-800/40 text-xs text-cyan-200 flex items-center space-x-2">
-        <span className="font-bold text-cyan-400">💡 Hướng dẫn:</span>
-        <span>
-          Bước 3/4: Bấm <b>Áp Dụng Chuẩn AI</b> để máy tự thiết lập thông số P-v-f tối ưu cho vật
-          liệu, hoặc kéo thanh trượt tùy ý.
-        </span>
-      </div>
-
-      <SmartPresetBanner targetMachineId={targetMachineId} variant="guided" />
-      <CalibrationProfileStrip targetMachineId={targetMachineId} />
-      <ParameterSlidersRow targetMachineId={targetMachineId} variant="guided" />
-      <LiveTelemetryPanel targetMachineId={targetMachineId} variant="guided" />
-
-      {(onPrev || onNext) && (
-        <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
-          {onPrev ? (
-            <button
-              onClick={onPrev}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center space-x-1 transition-all"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Quay lại: Bản Vẽ</span>
-            </button>
-          ) : (
-            <span />
-          )}
-
-          {onNext && (
-            <button
-              onClick={onNext}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-500 hover:from-cyan-500 hover:to-teal-400 text-slate-950 font-bold text-xs flex items-center space-x-1.5 transition-all shadow-md shadow-cyan-950/40 active:scale-95"
-            >
-              <span>Tiếp tục: Kiểm Tra An Toàn & Chạy Máy</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const SmartPresetBanner: React.FC<{
-  targetMachineId: MachineId;
-  variant: 'guided' | 'pro';
-}> = React.memo(({ targetMachineId, variant }) => {
-  const { applyRecommendedParameters, setRationaleModalOpen, setTestGridModalOpen } = useLabStore(
-    useShallow((s) => ({
-      applyRecommendedParameters: s.applyRecommendedParameters,
-      setRationaleModalOpen: s.setRationaleModalOpen,
-      setTestGridModalOpen: s.setTestGridModalOpen,
-    }))
-  );
-  const { recSettings } = useRecommendedLaserPreset(targetMachineId);
-
-  if (variant === 'pro') {
-    return (
-      <div className="p-2.5 rounded-xl bg-slate-900/90 border border-cyan-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center space-x-2">
-          <Sparkles className="w-4 h-4 text-cyan-400" />
-          <span className="font-mono text-white">
-            Gợi ý: <b className="text-amber-300">{recSettings.powerWatts.toFixed(1)}W</b> •{' '}
-            <b className="text-cyan-300">{recSettings.speedMmS.toFixed(1)}mm/s</b> •{' '}
-            <b className="text-emerald-300">{recSettings.frequencyKhz.toFixed(1)}kHz</b> •{' '}
-            <b className="text-amber-400">
-              E = {(recSettings.powerWatts / recSettings.speedMmS).toFixed(3)} J/mm
-            </b>
-          </span>
-        </div>
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={() => setRationaleModalOpen(true)}
-            className="px-2 py-0.5 rounded bg-slate-800 text-cyan-300 text-[11px] font-mono border border-slate-700"
-          >
-            Tại sao chọn?
-          </button>
-          <button
-            onClick={applyRecommendedParameters}
-            className="px-2.5 py-0.5 rounded bg-cyan-500 text-slate-950 font-bold text-[11px] font-mono"
-          >
-            Nạp Chuẩn
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-      <div className="flex items-center space-x-2">
-        <Sliders className="w-4 h-4 text-cyan-400" />
-        <span className="text-xs font-bold text-white uppercase tracking-wider">
-          Bước 3: Hiệu Chỉnh Tham Số Công Nghệ (P - v - f)
-        </span>
-      </div>
-
-      <div className="flex items-center space-x-2">
-        <button
-          onClick={() => setTestGridModalOpen(true)}
-          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[11px] font-mono border border-emerald-500/30 flex items-center space-x-1 transition-all"
-          title="Mở bảng thử thông số vật liệu (Power × Speed / Frequency)"
-        >
-          <Grid3X3 className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Test Grid</span>
-        </button>
-        <button
-          onClick={() => setRationaleModalOpen(true)}
-          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] font-mono border border-slate-700 flex items-center space-x-1 transition-all"
-        >
-          <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Tại sao chọn?</span>
-        </button>
-        <button
-          onClick={applyRecommendedParameters}
-          className="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-mono font-bold flex items-center space-x-1.5 transition-all shadow-md shadow-cyan-950/50 active:scale-95"
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>
-            Áp Dụng Chuẩn AI ({recSettings.powerWatts.toFixed(1)}W •{' '}
-            {recSettings.speedMmS.toFixed(1)}mm/s • {recSettings.frequencyKhz.toFixed(1)}kHz)
-          </span>
-        </button>
-      </div>
-    </div>
-  );
-});
-
-interface SliderDef {
-  id: string;
-  guidedLabel: string;
-  proLabel: string;
+interface SliderConfig {
+  id: 'power' | 'speed' | 'frequency' | 'defocus' | 'passes';
+  label: string;
   min: number;
   max: number;
   step: number;
   unit: string;
   valueClass: string;
-  accentClass: string;
+  tooltip: string;
 }
 
-const SLIDER_DEFS: readonly SliderDef[] = [
-  {
-    id: 'power',
-    guidedLabel: 'Công suất (P):',
-    proLabel: 'P:',
-    min: 5,
-    max: 100,
-    step: 1,
-    unit: 'W',
-    valueClass: 'text-amber-300 font-bold',
-    accentClass: 'accent-amber-400',
-  },
-  {
-    id: 'speed',
-    guidedLabel: 'Tốc độ quét (v):',
-    proLabel: 'v:',
-    min: 5,
-    max: 800,
-    step: 5,
-    unit: 'mm/s',
-    valueClass: 'text-cyan-300 font-bold',
-    accentClass: 'accent-cyan-400',
-  },
-  {
-    id: 'frequency',
-    guidedLabel: 'Tần số xung (f):',
-    proLabel: 'f:',
-    min: 5,
-    max: 100,
-    step: 1,
-    unit: 'kHz',
-    valueClass: 'text-emerald-300 font-bold',
-    accentClass: 'accent-emerald-400',
-  },
-  {
-    id: 'defocus',
-    guidedLabel: 'Lệch tiêu cự (Δz):',
-    proLabel: 'Δz:',
-    min: -5,
-    max: 5,
-    step: 0.2,
-    unit: 'mm',
-    valueClass: 'text-purple-300 font-bold',
-    accentClass: 'accent-purple-400',
-  },
-  {
-    id: 'passes',
-    guidedLabel: 'Số lượt (Passes):',
-    proLabel: 'Pass:',
-    min: 1,
-    max: 20,
-    step: 1,
-    unit: 'x',
-    valueClass: 'text-sky-300 font-bold',
-    accentClass: 'accent-sky-400',
-  },
-] as const;
-
-const CalibrationProfileStrip: React.FC<{ targetMachineId: MachineId }> = React.memo(
-  ({ targetMachineId }) => {
-    const cal = useActiveMachineCalibration(targetMachineId);
-    const setCalibrationModalOpen = useLabStore((s) => s.setCalibrationModalOpen);
-    const laserPowerWatts = useLabStore((s) => s.laserPowerWatts);
-    const effectivePower = Math.min(cal.nominalPowerWatts, laserPowerWatts) * cal.powerEfficiencyFactor;
-
-    return (
-      <div className="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-        <div className="flex flex-wrap items-center gap-2 text-slate-300">
-          <Wrench className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-          <span className="font-bold text-white">{cal.name}</span>
-          <span className="text-amber-300 font-bold">
-            P_eff: {effectivePower.toFixed(1)}W / {laserPowerWatts.toFixed(1)}W đặt (η={(cal.powerEfficiencyFactor * 100).toFixed(0)}%)
-          </span>
-          <span className="text-cyan-300">
-            f={cal.focalLengthMm}mm • M²={cal.mSquared} • Vùng {cal.workAreaMm.xMax}×{cal.workAreaMm.yMax}mm
-          </span>
-        </div>
-        <button
-          onClick={() => setCalibrationModalOpen(true)}
-          className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-[10px]"
-        >
-          Hiệu chuẩn máy
-        </button>
-      </div>
-    );
+function formatSliderNumber(val: number, forceDecimals?: number): string {
+  if (typeof forceDecimals === 'number') {
+    return val.toFixed(forceDecimals);
   }
-);
+  return Number.isInteger(val) ? String(val) : val.toFixed(1);
+}
 
-const ParameterSlidersRow: React.FC<{
-  targetMachineId: MachineId;
-  variant: 'guided' | 'pro';
-}> = ({ targetMachineId, variant }) => {
+/**
+ * Streamlined single-line laser process parameter sliders with tabular-nums readouts
+ * and compact `?` physics popovers instead of inline formula paragraphs.
+ */
+export const LaserParameterPanel: React.FC<LaserParameterPanelProps> = ({
+  targetMachineId,
+  variant = 'guided',
+  onNext,
+}) => {
+  const {
+    applyRecommendedParameters,
+    setRationaleModalOpen,
+    setTestGridModalOpen,
+    setCalibrationModalOpen,
+  } = useLabStore(
+    useShallow((s) => ({
+      applyRecommendedParameters: s.applyRecommendedParameters,
+      setRationaleModalOpen: s.setRationaleModalOpen,
+      setTestGridModalOpen: s.setTestGridModalOpen,
+      setCalibrationModalOpen: s.setCalibrationModalOpen,
+    }))
+  );
+
   const cal = useActiveMachineCalibration(targetMachineId);
+  const { recSettings } = useRecommendedLaserPreset(targetMachineId);
+
   const {
     laserPowerWatts,
     scanSpeedMmS,
@@ -304,30 +89,73 @@ const ParameterSlidersRow: React.FC<{
     }))
   );
 
-  const sliderConfigs: SliderDef[] = [
+  const [openHelpId, setOpenHelpId] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!openHelpId || typeof document === 'undefined') return;
+    const handleOutside = (e: MouseEvent) => {
+      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+        setOpenHelpId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [openHelpId]);
+
+  const effectivePower = Math.min(cal.nominalPowerWatts, laserPowerWatts) * cal.powerEfficiencyFactor;
+
+  const sliders: SliderConfig[] = [
     {
-      ...SLIDER_DEFS[0],
+      id: 'power',
+      label: 'Công suất',
       min: Math.min(5, cal.nominalPowerWatts >= 10 ? 1 : 0.5),
       max: cal.nominalPowerWatts,
       step: cal.nominalPowerWatts <= 15 ? 0.5 : 1,
+      unit: 'W',
+      valueClass: 'text-amber-300',
+      tooltip: `Công suất chùm tia P (thực tế P_eff = ${effectivePower.toFixed(1)} W với hiệu suất ${(cal.powerEfficiencyFactor * 100).toFixed(0)}%).`,
     },
     {
-      ...SLIDER_DEFS[1],
+      id: 'speed',
+      label: 'Tốc độ',
       min: cal.speedRangeMmS.min,
       max: cal.speedRangeMmS.max,
       step: cal.speedRangeMmS.max > 1000 ? 10 : 5,
+      unit: 'mm/s',
+      valueClass: 'text-cyan-300',
+      tooltip: 'Vận tốc quét v (E_line = P_eff / v). Giảm v tăng mật độ năng lượng theo mm.',
     },
     {
-      ...SLIDER_DEFS[2],
+      id: 'frequency',
+      label: 'Tần số',
       min: cal.frequencyRangeKhz.min,
       max: cal.frequencyRangeKhz.max,
       step: cal.frequencyRangeKhz.max > 300 ? 5 : 1,
+      unit: 'kHz',
+      valueClass: 'text-emerald-300',
+      tooltip: 'Tần số xung f. Tỷ lệ chồng lấp xung η = 1 − v / (2w·f) quyết định độ mịn mép cắt.',
     },
     {
-      ...SLIDER_DEFS[3],
+      id: 'defocus',
+      label: 'Tiêu cự',
+      min: -5,
+      max: 5,
       step: Math.max(0.005, cal.zStepMinMm),
+      unit: 'mm',
+      valueClass: 'text-violet-300',
+      tooltip: 'Độ lệch tiêu cự Δz (f = ' + cal.focalLengthMm + ' mm). +0.0 mm là hội tụ nhỏ nhất.',
     },
-    SLIDER_DEFS[4],
+    {
+      id: 'passes',
+      label: 'Số lượt',
+      min: 1,
+      max: 20,
+      step: 1,
+      unit: 'pass',
+      valueClass: 'text-sky-300',
+      tooltip: 'Số lượt quét lặp lại giúp cắt đứt phôi dày và hạn chế cháy xém nhiệt.',
+    },
   ];
 
   const values = [laserPowerWatts, scanSpeedMmS, pulseFrequencyKhz, focalOffsetMm, passes];
@@ -338,52 +166,141 @@ const ParameterSlidersRow: React.FC<{
     setFocalOffsetMm,
     setPasses,
   ];
-  const isPro = variant === 'pro';
+
+  const formatDisplayValue = (def: SliderConfig, val: number): string => {
+    if (def.id === 'defocus') {
+      const decimals = cal.zStepMinMm < 0.1 ? 2 : 1;
+      const sign = val >= 0 ? '+' : '';
+      return `${sign}${val.toFixed(decimals)} ${def.unit}`;
+    }
+    if (def.id === 'passes') {
+      return `${Math.round(val)} ${def.unit}`;
+    }
+    if (def.id === 'power') {
+      return `${formatSliderNumber(val, cal.nominalPowerWatts <= 15 ? 1 : undefined)} ${def.unit}`;
+    }
+    return `${formatSliderNumber(val)} ${def.unit}`;
+  };
 
   return (
-    <div
-      className={
-        isPro
-          ? 'grid grid-cols-2 sm:grid-cols-5 gap-3'
-          : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800'
-      }
-    >
-      {sliderConfigs.map((def, idx) => {
-        const val = Math.min(def.max, Math.max(def.min, values[idx]));
-        const onChange = setters[idx];
-        const formatted =
-          def.id === 'passes'
-            ? `${val}`
-            : def.id === 'defocus'
-            ? val.toFixed(cal.zStepMinMm < 0.1 ? 2 : 1)
-            : val.toFixed(1);
-        const effPowerHint =
-          def.id === 'power' && cal.powerEfficiencyFactor < 0.999
-            ? ` (Thực: ${(val * cal.powerEfficiencyFactor).toFixed(1)}W)`
-            : '';
-        return (
-          <div key={def.id} className="flex flex-col gap-1">
-            <div className={`flex justify-between ${isPro ? 'text-[10px]' : 'text-xs'} font-mono`}>
-              <span className="text-slate-400">{isPro ? def.proLabel : def.guidedLabel}</span>
-              <span className={def.valueClass}>
-                {formatted} {def.unit}
-                {effPowerHint && (
-                  <span className="text-[9px] text-emerald-300 font-normal">{effPowerHint}</span>
-                )}
-              </span>
+    <div ref={panelRef} className="flex flex-col gap-3">
+      {/* Compact Preset & Calibration Bar */}
+      <div className="flex items-center justify-between gap-1.5">
+        <button
+          type="button"
+          onClick={() => setCalibrationModalOpen(true)}
+          title={`Hiệu chuẩn thiết bị: ${cal.name} • f=${cal.focalLengthMm}mm • M²=${cal.mSquared}`}
+          className="px-2 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono tabular-nums text-slate-300 flex items-center gap-1.5 min-w-0 transition-colors"
+        >
+          <Wrench className="w-3 h-3 text-amber-400 shrink-0" />
+          <span className="truncate">{cal.name.split('(')[0].trim()}</span>
+          <span className="text-amber-300 shrink-0">
+            {(cal.powerEfficiencyFactor * 100).toFixed(0)}%
+          </span>
+        </button>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={applyRecommendedParameters}
+            title={`Áp dụng thông số AI: ${recSettings.powerWatts.toFixed(0)}W · ${recSettings.speedMmS.toFixed(0)}mm/s · ${recSettings.frequencyKhz.toFixed(0)}kHz`}
+            className="px-2.5 py-1 rounded-lg bg-lab-accent/20 hover:bg-lab-accent/30 border border-lab-accent/40 text-cyan-200 text-[11px] font-medium flex items-center gap-1 transition-colors"
+          >
+            <Sparkles className="w-3 h-3 text-lab-accent" />
+            <span>Chuẩn AI</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTestGridModalOpen(true)}
+            title="Mở ma trận thử thông số (Material Test Grid)"
+            aria-label="Mở bảng thử thông số"
+            className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-emerald-300 flex items-center justify-center transition-colors"
+          >
+            <Grid3X3 className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRationaleModalOpen(true)}
+            title="Cơ sở khoa học chọn thông số"
+            aria-label="Xem cơ sở khoa học"
+            className="w-7 h-7 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-slate-300 hover:text-lab-accent flex items-center justify-center transition-colors"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Minimalist 1-Row-Header + Slim-Slider Stack */}
+      <div className="lab-glass-subtle rounded-xl p-3 flex flex-col gap-2.5">
+        {sliders.map((def, idx) => {
+          const val = Math.min(def.max, Math.max(def.min, values[idx]));
+          const onChange = setters[idx];
+          const isHelpOpen = openHelpId === def.id;
+
+          return (
+            <div key={def.id} className="relative flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-medium text-slate-200">{def.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenHelpId(isHelpOpen ? null : def.id)}
+                    onMouseEnter={() => setOpenHelpId(def.id)}
+                    onMouseLeave={() => setOpenHelpId((cur) => (cur === def.id ? null : cur))}
+                    aria-label={`Giải thích ${def.label}`}
+                    className={`w-4 h-4 rounded-full flex items-center justify-center transition-colors ${
+                      isHelpOpen ? 'text-lab-accent' : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    <HelpCircle className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <span className={`font-mono tabular-nums text-xs font-semibold ${def.valueClass}`}>
+                  {formatDisplayValue(def, val)}
+                </span>
+              </div>
+
+              <input
+                type="range"
+                min={def.min}
+                max={def.max}
+                step={def.step}
+                value={val}
+                aria-label={def.label}
+                onChange={(e) => onChange(parseFloat(e.target.value))}
+                className="w-full"
+              />
+
+              {isHelpOpen && (
+                <div
+                  role="tooltip"
+                  className={`absolute left-0 z-50 w-60 lab-glass rounded-xl p-2.5 text-[11px] leading-snug text-slate-200 pointer-events-none ${
+                    idx < 2 ? 'top-full mt-1' : 'bottom-full mb-1.5'
+                  }`}
+                >
+                  {def.tooltip}
+                </div>
+              )}
             </div>
-            <input
-              type="range"
-              min={def.min}
-              max={def.max}
-              step={def.step}
-              value={val}
-              onChange={(e) => onChange(parseFloat(e.target.value))}
-              className={`${def.accentClass} cursor-pointer h-1.5 bg-slate-800 rounded-lg`}
-            />
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+
+      {variant === 'pro' && <LiveTelemetryPanel targetMachineId={targetMachineId} variant="pro" />}
+
+      {onNext && (
+        <button
+          type="button"
+          onClick={onNext}
+          className="w-full py-2 px-3 rounded-xl bg-lab-accent/20 hover:bg-lab-accent/30 border border-lab-accent/40 text-cyan-100 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
+        >
+          <span>Trực tiếp & Chạy máy</span>
+          <ArrowRight className="w-3.5 h-3.5 text-lab-accent" />
+        </button>
+      )}
     </div>
   );
 };

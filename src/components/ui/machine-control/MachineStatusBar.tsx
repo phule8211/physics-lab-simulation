@@ -1,206 +1,149 @@
 import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { AlertTriangle, BookOpen, LayoutGrid, ListOrdered, Power, Wrench } from 'lucide-react';
 import { useLabStore, MachineId } from '../../../store/useLabStore';
 import { STATIONS } from '../../../data/labConfig';
 import { isLaserMachineId } from '../../../data/calibrationProfiles';
-import { useActiveMachineCalibration } from './hooks/useMachineTelemetry';
 
 interface MachineStatusBarProps {
   stationId: MachineId;
-  title: string;
-  badgeText: string;
+  title?: string;
+  badgeText?: string;
   badgeClassName?: string;
   accentColor?: string;
-  offlineWarningText: string;
+  offlineWarningText?: string;
   compactPowerLabel?: boolean;
   extraStatusContent?: React.ReactNode;
   dockViewMode?: 'GUIDED' | 'PRO';
   onChangeDockViewMode?: (mode: 'GUIDED' | 'PRO') => void;
-  onExit: () => void;
+  onExit?: () => void;
 }
 
 /**
- * Shared dock header & power-interlock warning bar across Laser, Coating, and Sensor stations.
- * Subscribes atomically to machine power and knowledge-panel collapse state.
+ * Compact colored-dot hardware status chip strip (Nguồn, Nắp, Chiller, Hút khói).
+ * Clicking each chip directly toggles the underlying machine subsystem.
  */
 export const MachineStatusBar: React.FC<MachineStatusBarProps> = ({
   stationId,
-  title,
-  badgeText,
-  badgeClassName = 'bg-slate-800 text-slate-400 border-slate-700',
-  accentColor = '#06b6d4',
-  offlineWarningText,
-  compactPowerLabel = false,
   extraStatusContent,
-  dockViewMode,
-  onChangeDockViewMode,
-  onExit,
 }) => {
   const {
     isPowered,
-    activeStationId,
-    isKnowledgePanelCollapsed,
+    isLidOpen,
+    chillerStatus,
+    chillerFlowRate,
+    isFumeExtractorOn,
+    smokeDensity,
     toggleMachinePower,
-    toggleKnowledgePanelCollapsed,
-    setCalibrationModalOpen,
+    toggleLid,
+    toggleChillerStatus,
+    toggleFumeExtractor,
   } = useLabStore(
     useShallow((s) => ({
       isPowered: stationId in STATIONS ? Boolean(s.machinePower[stationId]) : true,
-      activeStationId: s.activeStationId,
-      isKnowledgePanelCollapsed: s.isKnowledgePanelCollapsed,
+      isLidOpen: s.isLidOpen,
+      chillerStatus: s.chillerStatus,
+      chillerFlowRate: s.chillerFlowRate,
+      isFumeExtractorOn: s.isFumeExtractorOn,
+      smokeDensity: s.smokeDensity,
       toggleMachinePower: s.toggleMachinePower,
-      toggleKnowledgePanelCollapsed: s.toggleKnowledgePanelCollapsed,
-      setCalibrationModalOpen: s.setCalibrationModalOpen,
+      toggleLid: s.toggleLid,
+      toggleChillerStatus: s.toggleChillerStatus,
+      toggleFumeExtractor: s.toggleFumeExtractor,
     }))
   );
-  const activeCal = useActiveMachineCalibration(stationId);
-  const isLaser = isLaserMachineId(stationId);
 
-  const powerButtonTitle =
-    stationId === 'SENSOR_STATION'
-      ? 'Bật/Tắt công tắc nguồn Trạm Cảm Biến'
-      : stationId === 'COATING_STATION'
-      ? 'Bật/Tắt công tắc nguồn Buồng Phủ Sơn'
-      : 'Bật/Tắt công tắc nguồn máy';
+  const isLaser = isLaserMachineId(stationId);
+  const isChillerOk = chillerStatus === 'normal' && chillerFlowRate >= 2.0;
+  const isExtractorOk = isFumeExtractorOn && smokeDensity <= 60;
 
   return (
-    <>
-      {!isPowered && (
-        <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-600/70 flex items-center justify-between mb-1">
-          <div className="flex items-center space-x-2 text-rose-300 text-xs font-semibold">
-            <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
-            <span>{offlineWarningText}</span>
-          </div>
-          <button
-            onClick={() => toggleMachinePower(stationId)}
-            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all active:scale-95 flex items-center space-x-1"
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span>Bật nguồn ngay</span>
-          </button>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
-        <div className="flex items-center space-x-2">
+    <div
+      data-testid="machine-status-bar"
+      className="px-3.5 py-2 border-b border-white/[0.06] flex items-center justify-between gap-1.5 flex-wrap shrink-0"
+    >
+      <div className="flex items-center flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => toggleMachinePower(stationId)}
+          title={isPowered ? 'Nguồn: BẬT (Nhấn để tắt)' : 'Nguồn: TẮT (Nhấn để bật ngay)'}
+          className={`px-2 py-0.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5 transition-colors ${
+            isPowered
+              ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/20'
+              : 'bg-rose-500/15 border-rose-500/45 text-rose-200 hover:bg-rose-500/25'
+          }`}
+        >
           <span
-            className="w-2.5 h-2.5 rounded-full"
-            style={{ backgroundColor: accentColor }}
-          />
-          <h3 className="text-xs md:text-sm font-bold tracking-wide text-white uppercase font-mono">
-            {title}
-          </h3>
-          <span className={`text-[11px] font-mono px-2 py-0.5 rounded-md border ${badgeClassName}`}>
-            {badgeText}
-          </span>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          {extraStatusContent}
-
-          {isLaser && (
-            <button
-              onClick={() => setCalibrationModalOpen(true)}
-              className="flex items-center space-x-1 px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-mono font-semibold transition-all active:scale-95"
-              title={`Hiệu chuẩn máy thật: ${activeCal.name}`}
-            >
-              <Wrench className="w-3 h-3" />
-              <span className="hidden md:inline">
-                Hiệu chuẩn ({(activeCal.powerEfficiencyFactor * 100).toFixed(0)}%)
-              </span>
-            </button>
-          )}
-
-          {dockViewMode && onChangeDockViewMode && (
-            <div className="flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-700 text-xs">
-              <button
-                onClick={() => onChangeDockViewMode('GUIDED')}
-                className={`flex items-center space-x-1 px-2.5 py-1 rounded-md transition-all ${
-                  dockViewMode === 'GUIDED'
-                    ? 'bg-lab-cyan/20 text-cyan-300 font-bold border border-lab-cyan/50 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-                title="Chế độ Hướng Dẫn Từng Bước (Khuyến nghị: Rõ ràng, không quá tải thông tin)"
-              >
-                <ListOrdered className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Theo Bước</span>
-              </button>
-              <button
-                onClick={() => onChangeDockViewMode('PRO')}
-                className={`flex items-center space-x-1 px-2.5 py-1 rounded-md transition-all ${
-                  dockViewMode === 'PRO'
-                    ? 'bg-amber-500/20 text-amber-300 font-bold border border-amber-500/50 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-                title="Chế độ Chuyên Gia: Xem toàn bộ thông số trên 1 màn hình"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Toàn Bộ (Pro)</span>
-              </button>
-            </div>
-          )}
-
-          <button
-            onClick={() => toggleMachinePower(stationId)}
-            className={`flex items-center ${
-              compactPowerLabel ? 'space-x-1 px-2.5' : 'space-x-1.5 px-3'
-            } py-1 rounded-full border text-xs font-semibold transition-all active:scale-95 ${
-              isPowered
-                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-rose-500/20 hover:border-rose-500/50'
-                : 'bg-rose-500/25 border-rose-500/70 text-rose-300 hover:bg-emerald-500/20 hover:border-emerald-500/50'
+            className={`w-1.5 h-1.5 rounded-full ${
+              isPowered ? 'bg-emerald-400' : 'bg-rose-400 animate-pulse'
             }`}
-            title={powerButtonTitle}
-          >
-            <Power className={`w-3.5 h-3.5 ${isPowered ? 'text-emerald-400' : 'text-rose-400'}`} />
-            {compactPowerLabel ? (
-              <span className="hidden sm:inline">{isPowered ? 'BẬT' : 'TẮT'}</span>
-            ) : (
-              <span>{isPowered ? 'Nguồn: BẬT' : 'Nguồn: TẮT'}</span>
-            )}
-          </button>
+          />
+          <span>Nguồn</span>
+        </button>
 
-          {activeStationId && (
-            <button
-              onClick={toggleKnowledgePanelCollapsed}
-              className={`flex items-center space-x-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-all active:scale-95 ${
-                !isKnowledgePanelCollapsed
-                  ? 'bg-lab-cyan/20 border-lab-cyan/60 text-lab-cyan shadow-sm shadow-cyan-950/40'
-                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
-              }`}
-              title={
-                dockViewMode
-                  ? 'Bật/Tắt bảng lý thuyết & cấu tạo máy [Phím Tab]'
-                  : 'Bật/Tắt bảng lý thuyết trạm [Phím Tab]'
-              }
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Lý thuyết</span>
-              <kbd className="text-[10px] font-mono px-1 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-700">
-                Tab
-              </kbd>
-            </button>
-          )}
-
+        {isLaser && (
           <button
-            onClick={onExit}
-            className={`flex items-center ${
-              compactPowerLabel ? 'space-x-1 px-2.5' : 'space-x-1.5 px-3'
-            } py-1 rounded-full bg-slate-800/90 hover:bg-rose-500/25 border border-slate-700/80 hover:border-rose-500/50 text-slate-300 hover:text-rose-300 text-xs font-semibold transition-all active:scale-95`}
-            title="Dừng thao tác máy & Ẩn con trỏ chuột (ESC hoặc phím di chuyển WASD)"
+            type="button"
+            onClick={toggleLid}
+            title={
+              isLidOpen
+                ? 'Nắp: Đang mở — Ngắt tia (Nhấn để đóng [O])'
+                : 'Nắp: Đã đóng an toàn (Nhấn để mở [O])'
+            }
+            className={`px-2 py-0.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5 transition-colors ${
+              isLidOpen
+                ? 'bg-amber-500/15 border-amber-400/35 text-amber-200 hover:bg-amber-500/25'
+                : 'bg-white/[0.04] border-white/[0.08] text-slate-200 hover:bg-white/[0.08]'
+            }`}
           >
-            <Power className="w-3.5 h-3.5 text-rose-400" />
-            <span className="hidden sm:inline">Thoát</span>
-            <kbd
-              className={`text-[10px] ${
-                compactPowerLabel ? 'px-1' : 'px-1.5'
-              } py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-400 font-mono`}
-            >
-              ESC
-            </kbd>
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isLidOpen ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
+              }`}
+            />
+            <span>Nắp</span>
           </button>
-        </div>
+        )}
+
+        <button
+          type="button"
+          onClick={toggleChillerStatus}
+          title={`Chiller: ${chillerFlowRate.toFixed(1)} L/min (${
+            isChillerOk ? 'Ổn định' : 'Quá nhiệt / Thiếu nước'
+          })`}
+          className={`px-2 py-0.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5 transition-colors ${
+            isChillerOk
+              ? 'bg-white/[0.04] border-white/[0.08] text-slate-200 hover:bg-white/[0.08]'
+              : 'bg-rose-500/15 border-rose-500/45 text-rose-200 hover:bg-rose-500/25'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              isChillerOk ? 'bg-lab-accent' : 'bg-rose-400 animate-pulse'
+            }`}
+          />
+          <span>Chiller</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleFumeExtractor}
+          title={`Hút khói: ${isFumeExtractorOn ? 'BẬT' : 'TẮT'} • ${smokeDensity.toFixed(0)} ppm`}
+          className={`px-2 py-0.5 rounded-full text-[11px] font-medium border flex items-center gap-1.5 transition-colors ${
+            isExtractorOk
+              ? 'bg-white/[0.04] border-white/[0.08] text-slate-200 hover:bg-white/[0.08]'
+              : 'bg-amber-500/15 border-amber-400/35 text-amber-200 hover:bg-amber-500/25'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              isExtractorOk ? 'bg-emerald-400' : 'bg-amber-400'
+            }`}
+          />
+          <span>Hút khói</span>
+        </button>
       </div>
-    </>
+
+      {extraStatusContent}
+    </div>
   );
 };

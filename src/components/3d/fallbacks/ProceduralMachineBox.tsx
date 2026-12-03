@@ -28,69 +28,84 @@ function SafeText(props: any) {
 }
 
 /**
- * Interactive 3D X-Ray Callout Marker with Leader Line & Floating Label Badge
+ * Interactive 3D X-Ray Callout Marker with compact locator dot and hover/active callout box
  */
 function XRayCalloutMarker({
   position,
   label,
   subtitle,
-  active,
+  visible,
+  expanded,
   color = '#06b6d4',
 }: {
   position: [number, number, number];
   label: string;
   subtitle?: string;
-  active: boolean;
+  visible: boolean;
+  expanded: boolean;
   color?: string;
 }) {
+  const [dotHovered, setDotHovered] = useState(false);
   const markerRef = useRef<THREE.Group>(null);
+  const showBox = expanded || dotHovered;
 
   useFrame(({ clock }) => {
-    if (markerRef.current && active) {
-      markerRef.current.position.y = position[1] + Math.sin(clock.getElapsedTime() * 5) * 0.02;
+    if (markerRef.current && visible && showBox) {
+      markerRef.current.position.y = position[1] + Math.sin(clock.getElapsedTime() * 4) * 0.015;
+    } else if (markerRef.current) {
+      markerRef.current.position.y = position[1];
     }
   });
 
-  if (!active) return null;
+  if (!visible) return null;
 
   return (
     <group ref={markerRef} position={position}>
-      {/* Vertical pointer leader line */}
-      <line>
-        <bufferGeometry>
-          <bufferAttribute
-            attach="attributes-position"
-            args={[new Float32Array([0, 0, 0, 0, 0.22, 0]), 3]}
-          />
-        </bufferGeometry>
-        <lineBasicMaterial color={color} linewidth={2} />
-      </line>
-
-      {/* Target Dot */}
-      <mesh position={[0, 0, 0]}>
-        <sphereGeometry args={[0.022, 16, 16]} />
-        <meshBasicMaterial color={color} />
+      {/* Interactive Target Locator Dot */}
+      <mesh
+        position={[0, 0, 0]}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setDotHovered(true);
+        }}
+        onPointerOut={() => setDotHovered(false)}
+      >
+        <sphereGeometry args={[showBox ? 0.026 : 0.018, 14, 14]} />
+        <meshBasicMaterial color={color} transparent opacity={showBox ? 1 : 0.85} />
       </mesh>
 
-      {/* Floating Badge Box */}
-      <group position={[0, 0.28, 0]}>
-        <mesh>
-          <boxGeometry args={[0.82, 0.18, 0.02]} />
-          <meshStandardMaterial color="#0b1120" metalness={0.8} roughness={0.2} />
-        </mesh>
-        <mesh position={[0, 0, 0.011]}>
-          <planeGeometry args={[0.8, 0.16]} />
-          <meshBasicMaterial color="#030712" />
-        </mesh>
-        <SafeText position={[0, 0.03, 0.015]} fontSize={0.045} color={color} anchorX="center" anchorY="middle">
-          {label}
-        </SafeText>
-        {subtitle && (
-          <SafeText position={[0, -0.032, 0.015]} fontSize={0.03} color="#94a3b8" anchorX="center" anchorY="middle">
-            {subtitle}
-          </SafeText>
-        )}
-      </group>
+      {showBox && (
+        <>
+          <line>
+            <bufferGeometry>
+              <bufferAttribute
+                attach="attributes-position"
+                args={[new Float32Array([0, 0, 0, 0, 0.2, 0]), 3]}
+              />
+            </bufferGeometry>
+            <lineBasicMaterial color={color} linewidth={2} />
+          </line>
+
+          <group position={[0, 0.25, 0]}>
+            <mesh>
+              <boxGeometry args={[0.56, 0.135, 0.015]} />
+              <meshStandardMaterial color="#0b1120" metalness={0.8} roughness={0.2} />
+            </mesh>
+            <mesh position={[0, 0, 0.009]}>
+              <planeGeometry args={[0.54, 0.12]} />
+              <meshBasicMaterial color="#030712" />
+            </mesh>
+            <SafeText position={[0, 0.024, 0.012]} fontSize={0.034} color={color} anchorX="center" anchorY="middle">
+              {label}
+            </SafeText>
+            {subtitle && (
+              <SafeText position={[0, -0.026, 0.012]} fontSize={0.023} color="#cbd5e1" anchorX="center" anchorY="middle">
+                {subtitle}
+              </SafeText>
+            )}
+          </group>
+        </>
+      )}
     </group>
   );
 }
@@ -118,7 +133,7 @@ export function ProceduralStation({ id, position, rotation = [0, 0, 0] }: Statio
       {/* Render the specific machine model based on ID & mount its master power switch */}
       {id === 'CO2_LASER' && (
         <>
-          <CO2LaserMachine isSelected={isSelected} />
+          <CO2LaserMachine isSelected={isSelected} isHovered={isHovered} />
           <MachinePowerSwitch
             stationId="CO2_LASER"
             position={[0.96, 0.88, 0.74]}
@@ -129,7 +144,7 @@ export function ProceduralStation({ id, position, rotation = [0, 0, 0] }: Statio
       )}
       {id === 'UV_LASER' && (
         <>
-          <UVLaserMachine isSelected={isSelected} />
+          <UVLaserMachine isSelected={isSelected} isHovered={isHovered} />
           <MachinePowerSwitch
             stationId="UV_LASER"
             position={[0.78, 1.05, 0.65]}
@@ -140,7 +155,7 @@ export function ProceduralStation({ id, position, rotation = [0, 0, 0] }: Statio
       )}
       {id === 'FIBER_LASER' && (
         <>
-          <FiberLaserMachine isSelected={isSelected} />
+          <FiberLaserMachine isSelected={isSelected} isHovered={isHovered} />
           <MachinePowerSwitch
             stationId="FIBER_LASER"
             position={[0.75, 1.1, 0.62]}
@@ -151,7 +166,7 @@ export function ProceduralStation({ id, position, rotation = [0, 0, 0] }: Statio
       )}
       {id === 'SENSOR_STATION' && (
         <>
-          <SensorStationBench isSelected={isSelected} />
+          <SensorStationBench isSelected={isSelected} isHovered={isHovered} />
           <MachinePowerSwitch
             stationId="SENSOR_STATION"
             position={[0.88, 0.95, 0.45]}
@@ -178,7 +193,7 @@ export function ProceduralStation({ id, position, rotation = [0, 0, 0] }: Statio
 /**
  * 1. CO2 LASER CUTTER MESH WITH HINGED CANOPY, INTERLOCK SENSOR, MATERIAL BED & VECTOR CUT TOOLPATH
  */
-function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
+function CO2LaserMachine({ isSelected, isHovered }: { isSelected: boolean; isHovered: boolean }) {
   const isRunning = useLabStore((state) => state.isMachineRunning);
   const isLidOpen = useLabStore((state) => state.isLidOpen);
   const selectedMaterial = useLabStore((state) => state.selectedMaterial);
@@ -377,9 +392,10 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
             </mesh>
             <XRayCalloutMarker
               position={[0, 0.35, 0]}
-              label="Bộ Nguồn Cao Áp (HV PSU)"
-              subtitle="Flyback PWM 20-40 kV · 30mA"
-              active={isXRayMode && (isPsuActive || !hoveredComponentId)}
+              label="Nguồn cao áp HV PSU"
+              subtitle="20–40 kV · 30 mA"
+              visible={isXRayMode}
+              expanded={isPsuActive}
               color="#38bdf8"
             />
           </group>
@@ -409,9 +425,10 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
             </mesh>
             <XRayCalloutMarker
               position={[0, 0.35, 0]}
-              label="Quạt Hút Khói Ly Tâm"
-              subtitle="Công suất 750W · Hút khói & bụi VOCs"
-              active={isXRayMode && (isExhaustActive || !hoveredComponentId)}
+              label="Quạt hút ly tâm"
+              subtitle="750W · Lọc VOCs"
+              visible={isXRayMode}
+              expanded={isExhaustActive}
               color="#38bdf8"
             />
           </group>
@@ -590,9 +607,10 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.28, 0]}
-          label="Gương Phản Xạ Toàn Phần"
-          subtitle="Đồng mạ vàng · Phản xạ 99.7%"
-          active={isXRayMode && (isMirrorsActive || !hoveredComponentId)}
+          label="Gương phản xạ HR"
+          subtitle="Cu mạ Au · 99.7%"
+          visible={isXRayMode}
+          expanded={isMirrorsActive}
           color="#fbbf24"
         />
       </group>
@@ -613,9 +631,10 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.28, 0]}
-          label="Gương Trích Xuất Bán Xạ (OC)"
-          subtitle="ZnSe · Thoát 15% tia, phản hồi 85%"
-          active={isXRayMode && (isMirrorsActive || !hoveredComponentId)}
+          label="Gương bán xạ OC"
+          subtitle="ZnSe · 15% truyền"
+          visible={isXRayMode}
+          expanded={isMirrorsActive}
           color="#fbbf24"
         />
       </group>
@@ -623,9 +642,10 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
       {/* CO2 Discharge Tube Center Callout Marker */}
       <XRayCalloutMarker
         position={[0, 1.35, -0.7]}
-        label="Ống Phóng Điện CO2 & Áo Nước"
-        subtitle="Borosilicate 3 lớp · Khí CO₂-N₂-He"
-        active={isXRayMode && (isTubeActive || !hoveredComponentId)}
+        label="Ống phóng CO₂"
+        subtitle="CO₂-N₂-He · 10.6µm"
+        visible={isXRayMode}
+        expanded={isTubeActive}
         color="#d946ef"
       />
 
@@ -643,9 +663,10 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.28, 0]}
-          label="Gương Đổi Hướng 1"
-          subtitle="Bẻ tia 90° từ ống phóng sang trục Y"
-          active={isXRayMode && isMirrorsActive}
+          label="Gương #1"
+          subtitle="Bẻ tia 90° trục Y"
+          visible={isXRayMode}
+          expanded={isMirrorsActive}
           color="#fbbf24"
         />
       </group>
@@ -671,9 +692,10 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
           </mesh>
           <XRayCalloutMarker
             position={[0, 0.28, 0]}
-            label="Gương Đổi Hướng 2"
-            subtitle="Di chuyển theo trục Y · Bẻ tia sang trục X"
-            active={isXRayMode && isMirrorsActive}
+            label="Gương #2"
+            subtitle="Trục Y → Trục X"
+            visible={isXRayMode}
+            expanded={isMirrorsActive}
             color="#fbbf24"
           />
         </group>
@@ -711,9 +733,10 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
 
           <XRayCalloutMarker
             position={[0, 0.28, 0]}
-            label="Thấu Kính Hội Tụ ZnSe & Đầu Cắt"
-            subtitle="Tiêu cự 50.8mm · Khí nén dập lửa"
-            active={isXRayMode && (isLensActive || !hoveredComponentId)}
+            label="Thấu kính ZnSe"
+            subtitle="f = 50.8mm · Air"
+            visible={isXRayMode}
+            expanded={isLensActive}
             color="#10b981"
           />
         </group>
@@ -783,16 +806,18 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
           />
         </mesh>
 
-        {/* Floating text label for the interlock switch */}
-        <SafeText
-          position={[0, 0.09, 0]}
-          fontSize={0.035}
-          color={isLidOpen ? '#ef4444' : '#10b981'}
-          anchorX="center"
-          anchorY="bottom"
-        >
-          {isLidOpen ? 'INTERLOCK [TRIPPED]' : 'INTERLOCK [ARMED]'}
-        </SafeText>
+        {/* Floating warning text only when lid interlock is tripped */}
+        {isLidOpen && (
+          <SafeText
+            position={[0, 0.09, 0]}
+            fontSize={0.032}
+            color="#ef4444"
+            anchorX="center"
+            anchorY="bottom"
+          >
+            INTERLOCK [TRIPPED]
+          </SafeText>
+        )}
       </group>
 
       {/* =========================================================================
@@ -885,13 +910,14 @@ function CO2LaserMachine({ isSelected }: { isSelected: boolean }) {
 
       {/* Floating 3D Station Identifier */}
       <SafeText
-        position={[0, 2.1, 0]}
-        fontSize={0.2}
+        position={[0, 2.05, 0]}
+        fontSize={0.12}
         color="#06b6d4"
+        fillOpacity={isHovered || isSelected ? 0.95 : 0.48}
         anchorX="center"
         anchorY="bottom"
       >
-        MÁY CẮT LASER CO2 (10.6 µm)
+        CO₂ 10.6µm
       </SafeText>
     </group>
   );
@@ -956,7 +982,7 @@ function BatchedToolpathLines({
 /**
  * 2. UV LASER COLD ENGRAVER MESH WITH VERTICAL SLIDING DOOR & WAFER STAGE
  */
-function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
+function UVLaserMachine({ isSelected, isHovered }: { isSelected: boolean; isHovered: boolean }) {
   const isRunning = useLabStore((state) => state.isMachineRunning);
   const isLidOpen = useLabStore((state) => state.isLidOpen);
   const selectedMaterial = useLabStore((state) => state.selectedMaterial);
@@ -1066,9 +1092,10 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
           ))}
           <XRayCalloutMarker
             position={[0, 0.48, 0]}
-            label="Bộ Điều Khiển Nhiệt Độ Kép (Dual TEC)"
-            subtitle="Peltier TEC · Độ chính xác nhiệt ±0.1°C"
-            active={isXRayMode && (isTecActive || !hoveredComponentId)}
+            label="Dual TEC"
+            subtitle="Peltier ±0.1°C"
+            visible={isXRayMode}
+            expanded={isTecActive}
             color="#06b6d4"
           />
         </group>
@@ -1174,9 +1201,10 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.24, 0]}
-          label="Buồng Cộng Hưởng DPSS (Nd:YVO₄)"
-          subtitle="Bơm Diode 808nm · Phát xạ gốc 1064nm"
-          active={isXRayMode && (isDpssActive || !hoveredComponentId)}
+          label="DPSS Nd:YVO₄"
+          subtitle="808nm → 1064nm"
+          visible={isXRayMode}
+          expanded={isDpssActive}
           color="#a855f7"
         />
       </group>
@@ -1194,9 +1222,10 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.24, 0]}
-          label="Bộ Chuyển Mạch Q (Acousto-Optic)"
-          subtitle="Nén xung cực ngắn 10-30 ns · Đỉnh công suất MW"
-          active={isXRayMode && (isQSwitchActive || !hoveredComponentId)}
+          label="Q-Switch AO"
+          subtitle="Xung 10–30 ns"
+          visible={isXRayMode}
+          expanded={isQSwitchActive}
           color="#8b5cf6"
         />
       </group>
@@ -1226,9 +1255,10 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.24, 0]}
-          label="Bộ Tinh Thể Nhân Tần LBO (SHG & THG)"
-          subtitle="1064nm → 532nm (Xanh) → 355nm (Tử ngoại UV)"
-          active={isXRayMode && (isHarmonicActive || !hoveredComponentId)}
+          label="Tinh thể LBO"
+          subtitle="532nm → 355nm UV"
+          visible={isXRayMode}
+          expanded={isHarmonicActive}
           color="#c084fc"
         />
       </group>
@@ -1257,9 +1287,10 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.24, 0]}
-          label="Gương Quét Galvo UV & F-Theta Thạch Anh"
-          subtitle="Fused Silica tráng phủ 355nm · Quét quang hóa lạnh"
-          active={isXRayMode && (isGalvoActive || isFThetaActive || !hoveredComponentId)}
+          label="Galvo UV & F-Theta"
+          subtitle="Fused Silica · 355nm"
+          visible={isXRayMode}
+          expanded={isGalvoActive || isFThetaActive}
           color="#a855f7"
         />
       </group>
@@ -1390,13 +1421,14 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
 
       {/* Floating 3D Station Identifier */}
       <SafeText
-        position={[0, 2.1, 0]}
-        fontSize={0.2}
+        position={[0, 2.05, 0]}
+        fontSize={0.12}
         color="#8b5cf6"
+        fillOpacity={isHovered || isSelected ? 0.95 : 0.48}
         anchorX="center"
         anchorY="bottom"
       >
-        MÁY KHẮC LASER UV (355 nm)
+        UV 355nm
       </SafeText>
     </group>
   );
@@ -1405,7 +1437,7 @@ function UVLaserMachine({ isSelected }: { isSelected: boolean }) {
 /**
  * 3. FIBER / GALVO LASER ENGRAVER MESH WITH SWING FIXTURE CLAMP & M6 BREADBOARD
  */
-function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
+function FiberLaserMachine({ isSelected, isHovered }: { isSelected: boolean; isHovered: boolean }) {
   const isRunning = useLabStore((state) => state.isMachineRunning);
   const isLidOpen = useLabStore((state) => state.isLidOpen);
   const selectedMaterial = useLabStore((state) => state.selectedMaterial);
@@ -1518,9 +1550,10 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
           </mesh>
           <XRayCalloutMarker
             position={[0, 0.52, 0]}
-            label="Module Nguồn Laser Fiber Ytterbium (Yb³⁺)"
-            subtitle="IPG / Raycus 50W · Diode bơm 976nm · FBG Bragg"
-            active={isXRayMode && (isSourceActive || !hoveredComponentId)}
+            label="Nguồn Fiber Yb³⁺"
+            subtitle="50W · 976nm"
+            visible={isXRayMode}
+            expanded={isSourceActive}
             color="#f59e0b"
           />
         </group>
@@ -1584,9 +1617,10 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.28, 0]}
-          label="Bộ Cách Ly Quang Học & Collimator"
-          subtitle="Faraday TGG · Chống phản xạ ngược từ kim loại"
-          active={isXRayMode && (isIsolatorActive || !hoveredComponentId)}
+          label="Isolator & Collimator"
+          subtitle="Faraday TGG"
+          visible={isXRayMode}
+          expanded={isIsolatorActive}
           color="#38bdf8"
         />
       </group>
@@ -1615,9 +1649,10 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, 0.32, 0]}
-          label="Đầu Quét Galvanometer Kép X-Y"
-          subtitle="Động cơ Servo điện động · 7.000 - 12.000 mm/s"
-          active={isXRayMode && (isGalvoActive || !hoveredComponentId)}
+          label="Đầu quét Galvo X-Y"
+          subtitle="7–12 m/s"
+          visible={isXRayMode}
+          expanded={isGalvoActive}
           color="#f59e0b"
         />
       </group>
@@ -1636,9 +1671,10 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <XRayCalloutMarker
           position={[0, -0.22, 0]}
-          label="Thấu Kính Trường Phẳng F-Theta (1064nm)"
-          subtitle="Tiêu cự F=160mm · Vùng quét 110x110mm"
-          active={isXRayMode && (isFThetaActive || !hoveredComponentId)}
+          label="Thấu kính F-Theta"
+          subtitle="1064nm · f = 160mm"
+          visible={isXRayMode}
+          expanded={isFThetaActive}
           color="#10b981"
         />
       </group>
@@ -1733,13 +1769,14 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
 
       {/* Floating 3D Station Identifier */}
       <SafeText
-        position={[0, 2.15, 0]}
-        fontSize={0.2}
+        position={[0, 2.08, 0]}
+        fontSize={0.12}
         color="#f59e0b"
+        fillOpacity={isHovered || isSelected ? 0.95 : 0.48}
         anchorX="center"
         anchorY="bottom"
       >
-        MÁY KHẮC LASER FIBER (1064 nm)
+        FIBER 1064nm
       </SafeText>
     </group>
   );
@@ -1748,7 +1785,7 @@ function FiberLaserMachine({ isSelected }: { isSelected: boolean }) {
 /**
  * 4. SAFETY SENSORS TEST BENCH MESH WITH LIVE TELEMETRY BADGES & FAULT ALARM BEACON
  */
-function SensorStationBench({ isSelected }: { isSelected: boolean }) {
+function SensorStationBench({ isSelected, isHovered }: { isSelected: boolean; isHovered: boolean }) {
   const isRunning = useLabStore((state) => state.isMachineRunning);
   const sampleTemperature = useLabStore((state) => state.sampleTemperature);
   const chillerFlowRate = useLabStore((state) => state.chillerFlowRate);
@@ -1989,30 +2026,30 @@ function SensorStationBench({ isSelected }: { isSelected: boolean }) {
         </mesh>
         <SafeText
           position={[0, 0.08, 0.115]}
-          fontSize={0.055}
+          fontSize={0.052}
           color={isFlowTripped ? '#ef4444' : '#10b981'}
           anchorX="center"
           anchorY="middle"
         >
-          {`CHILLER: ${chillerFlowRate.toFixed(1)} L/min [${chillerFlowRate >= 2.0 ? 'NORMAL' : 'FAULT: LOW FLOW'}]`}
+          {`FLOW ${chillerFlowRate.toFixed(1)} L/m · ${chillerFlowRate >= 2.0 ? 'OK' : 'LOW'}`}
         </SafeText>
         <SafeText
           position={[0, 0.0, 0.115]}
-          fontSize={0.055}
+          fontSize={0.052}
           color={isTempTripped ? '#ef4444' : '#06b6d4'}
           anchorX="center"
           anchorY="middle"
         >
-          {`TEMP: ${sampleTemperature.toFixed(1)} °C [${sampleTemperature <= 95 ? 'NORMAL' : 'FAULT: OVERHEAT'}]`}
+          {`TEMP ${sampleTemperature.toFixed(1)}°C · ${sampleTemperature <= 95 ? 'OK' : 'HIGH'}`}
         </SafeText>
         <SafeText
           position={[0, -0.08, 0.115]}
-          fontSize={0.055}
+          fontSize={0.052}
           color={isSmokeTripped ? '#ef4444' : '#a855f7'}
           anchorX="center"
           anchorY="middle"
         >
-          {`SMOKE: ${smokeDensity.toFixed(0)} ppm [${smokeDensity <= 60 ? 'NORMAL' : 'FAULT: HEAVY SMOKE'}]`}
+          {`SMOKE ${smokeDensity.toFixed(0)} ppm · ${smokeDensity <= 60 ? 'OK' : 'HIGH'}`}
         </SafeText>
 
         {/* Flashing Emergency Alarm Strobe Beacon */}
@@ -2039,13 +2076,14 @@ function SensorStationBench({ isSelected }: { isSelected: boolean }) {
 
       {/* Floating 3D Station Identifier */}
       <SafeText
-        position={[0, 2.15, 0]}
-        fontSize={0.2}
+        position={[0, 2.05, 0]}
+        fontSize={0.12}
         color={isAlarmBuzzerActive ? '#ef4444' : '#10b981'}
+        fillOpacity={isHovered || isSelected ? 0.95 : 0.48}
         anchorX="center"
         anchorY="bottom"
       >
-        CỤM CẢM BIẾN AN TOÀN XƯỞNG
+        SENSORS
       </SafeText>
     </group>
   );

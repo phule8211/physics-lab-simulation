@@ -1,11 +1,12 @@
-import React from 'react';
-import { Html } from '@react-three/drei';
+import React, { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { SECOND_FLOOR_STATIONS } from '../../data/staircaseConfig';
-import { TestTubes, Pipette, FlaskConical, Sparkles } from 'lucide-react';
+import { FlaskConical } from 'lucide-react';
+import { ProximityHtmlLabel } from './utils/ProximityHtmlLabel';
 
 export function LabEquipmentRack() {
+  const [hovered, setHovered] = useState(false);
   const rackConfig = SECOND_FLOOR_STATIONS.EQUIPMENT_RACK;
   const { openEquipmentModal, isEquipmentModalOpen, collectedEquipment } = useLabStore(
     useShallow((s) => ({
@@ -19,6 +20,15 @@ export function LabEquipmentRack() {
     <group
       position={rackConfig.position}
       rotation={rackConfig.rotation}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        setHovered(false);
+        document.body.style.cursor = 'auto';
+      }}
       onClick={(e) => {
         e.stopPropagation();
         openEquipmentModal();
@@ -392,39 +402,21 @@ export function LabEquipmentRack() {
       </group>
 
       {/* =========================================================================
-          6. FLOATING OVERHEAD INTERACTIVE PROMPT
+          6. PROXIMITY INTERACTIVE LABEL
          ========================================================================= */}
-      <Html position={[0, 2.15, 0]} center distanceFactor={7} style={{ pointerEvents: 'none' }}>
-        <div
-          onClick={(e) => {
-            e.stopPropagation();
-            openEquipmentModal();
-          }}
-          className={`cursor-pointer pointer-events-auto transition-all duration-200 transform hover:scale-105 select-none ${
-            isEquipmentModalOpen ? 'hidden' : 'block'
-          }`}
-        >
-          <div className="glass-panel px-4 py-2.5 rounded-2xl border border-lab-cyan/60 shadow-2xl backdrop-blur-md flex items-center space-x-3 whitespace-nowrap bg-slate-950/90 hover:border-lab-cyan hover:shadow-lab-cyan/40">
-            <div className="w-7 h-7 rounded-xl bg-lab-cyan/20 border border-lab-cyan/60 flex items-center justify-center text-lab-cyan">
-              <FlaskConical className="w-4 h-4 animate-pulse" />
-            </div>
-            <div className="flex flex-col">
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold text-white tracking-wide">
-                  Giá Dụng Cụ Thí Nghiệm Cao Cấp
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-mono border border-emerald-400/40">
-                  Đã Nâng Cấp
-                </span>
-              </div>
-              <span className="text-[10px] text-lab-cyan font-mono flex items-center space-x-1.5 mt-0.5">
-                <Sparkles className="w-3 h-3 text-amber-400" />
-                <span>Nhấn [E] để lấy: Cốc to (500mL), Tuýp nhỏ, Ống hút</span>
-              </span>
-            </div>
-          </div>
-        </div>
-      </Html>
+      <ProximityHtmlLabel
+        position={[0, 2.15, 0]}
+        hovered={hovered}
+        hidden={isEquipmentModalOpen}
+        icon={<FlaskConical className="w-3.5 h-3.5" />}
+        label="Dụng cụ"
+        status={`Cốc ${collectedEquipment.beakers} · Ống ${collectedEquipment.testTubes}`}
+        accentColor="cyan"
+        onClick={(e) => {
+          e.stopPropagation();
+          openEquipmentModal();
+        }}
+      />
     </group>
   );
 }

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Box,
   CheckCircle2,
   Download,
@@ -12,9 +11,7 @@ import {
   PackageCheck,
   RotateCcw,
   Scissors,
-  Sparkles,
   Thermometer,
-  X,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { STATIONS } from '../../data/labConfig';
@@ -34,6 +31,7 @@ import { Specimen3DViewer, downloadSpecimenSvg } from './inspection/Specimen3DVi
 import { OpticalMicroscopePanel } from './inspection/OpticalMicroscopePanel';
 import { CrossSectionProfiler } from './inspection/CrossSectionProfiler';
 import { LabReportExportPanel } from './inspection/LabReportExportPanel';
+import { LabModalShell, MetricTile, SegmentedTabs } from './primitives/LabUI';
 
 type ViewportTab = '3D' | 'MICROSCOPE' | 'PROFILER';
 type RightPanelTab = 'METRICS' | 'EXPORT';
@@ -197,16 +195,8 @@ function SpecimenInspectionModalContent() {
   );
 
   useEffect(() => {
-    if (typeof document !== 'undefined' && document.pointerLockElement) {
-      document.exitPointerLock();
-    }
-  }, []);
-
-  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        state.closeSpecimenModal();
-      } else if ((e.code === 'Space' || e.key === 'x' || e.key === 'X') && isCut) {
+      if ((e.code === 'Space' || e.key === 'x' || e.key === 'X') && isCut) {
         e.preventDefault();
         state.togglePartDetached();
       }
@@ -220,286 +210,215 @@ function SpecimenInspectionModalContent() {
   const actualDepth = job ? job.actualDepthMm : physics.actualDepthMm;
   const cutPercentage = job ? job.cutThroughPercentage : physics.cutThroughPercentage;
 
+  const viewportTabs = (
+    <SegmentedTabs<ViewportTab>
+      tabs={[
+        { id: '3D', label: 'Mẫu 3D', icon: <Box className="w-3.5 h-3.5" /> },
+        { id: 'MICROSCOPE', label: 'Hiển vi', icon: <Microscope className="w-3.5 h-3.5" /> },
+        { id: 'PROFILER', label: 'Mặt cắt', icon: <Layers className="w-3.5 h-3.5" /> },
+      ]}
+      activeTab={viewportTab}
+      onChange={setViewportTab}
+    />
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-slate-950/85 backdrop-blur-md select-none">
-      <div className="glass-panel w-full max-w-6xl h-[90vh] max-h-[880px] flex flex-col rounded-2xl border border-slate-700/80 shadow-2xl bg-slate-900/95 overflow-hidden text-slate-100">
-        {/* Header */}
-        <header className="p-4 border-b border-slate-800 bg-slate-950/75 flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-              <PackageCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-bold text-white tracking-wide">
-                  KIỂM ĐỊNH METROLOGY & XUẤT BÁO CÁO
-                </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold">
-                  {isCut ? `CẮT XUYÊN (${targetThickness}mm)` : 'KHẮC BỀ MẶT'}
-                </span>
-                <span
-                  className={`text-[10px] font-mono px-2 py-0.5 rounded border font-bold ${
-                    isCutSuccess
-                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
-                      : 'bg-rose-500/25 text-rose-300 border-rose-500/50 animate-pulse'
-                  }`}
-                >
-                  {isCutSuccess ? 'QC PASSED' : `CHƯA ĐỨT (${cutPercentage}%)`}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Mẫu: <b className="text-slate-200">{effectiveDesignName}</b> · Vật liệu:{' '}
-                <b className="text-cyan-300">{matConfig.name}</b> · Kerf{' '}
-                {(crossSection.topWidthUm / 1000).toFixed(3)} mm
-              </p>
-            </div>
+    <LabModalShell
+      onClose={state.closeSpecimenModal}
+      title="Metrology & Báo Cáo"
+      icon={<PackageCheck className="w-4 h-4" />}
+      badge={
+        <span
+          className={`text-[10px] font-mono tabular-nums px-2 py-0.5 rounded-full border font-semibold ${
+            isCutSuccess
+              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+              : 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+          }`}
+        >
+          {isCutSuccess ? 'QC PASSED' : `${cutPercentage}%`}
+        </span>
+      }
+      headerCenter={viewportTabs}
+      maxWidthClass="max-w-6xl"
+      heightClass="h-[90vh] max-h-[860px]"
+      bodyClassName="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden"
+      footer={
+        <>
+          <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] text-slate-400">
+            <span className="text-white font-semibold">{effectiveDesignName}</span>
+            <span>·</span>
+            <span className="text-lab-accent">{matConfig.name}</span>
           </div>
 
-          <button
-            onClick={state.closeSpecimenModal}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700"
-            aria-label="Đóng bảng xem mẫu"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </header>
-
-        {/* Main 12-Col Body */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto">
-          {/* Left Viewport Column (Col 7): Tabs for 3D / Microscope / Profiler */}
-          <div className="lg:col-span-7 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800 min-h-[380px]">
-            <div className="p-2 bg-slate-950/90 border-b border-slate-800 flex items-center gap-1.5">
-              {(
-                [
-                  { id: '3D', label: '3D Specimen', icon: Box },
-                  { id: 'MICROSCOPE', label: 'Kính Hiển Vi & Thước Đo', icon: Microscope },
-                  { id: 'PROFILER', label: 'Mặt Cắt Ngang (Profiler)', icon: Layers },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = viewportTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setViewportTab(tab.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-all ${
-                      active
-                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex-1 min-h-0">
-              {viewportTab === '3D' && (
-                <Specimen3DViewer
-                  isCut={isCut}
-                  isCutSuccess={isCutSuccess}
-                  actualDepth={actualDepth}
-                  targetThickness={targetThickness}
-                  cutPercentage={cutPercentage}
-                  isPartDetached={state.isPartDetached}
-                  onToggleDetach={state.togglePartDetached}
-                />
-              )}
-              {viewportTab === 'MICROSCOPE' && (
-                <OpticalMicroscopePanel
-                  materialColor={matConfig.color}
-                  materialName={matConfig.name}
-                  kerfWidthMm={physics.kerfWidthMm}
-                  hazWidthUm={physics.hazWidthUm}
-                  roughnessRaUm={physics.surfaceRoughnessRaUm}
-                  edgeStatus={physics.edgeStatus}
-                  isCutThrough={isCutSuccess}
-                  measurements={caliperMeasurements}
-                  onAddMeasurement={(m) => setCaliperMeasurements((prev) => [...prev, m])}
-                  onRemoveMeasurement={(id) =>
-                    setCaliperMeasurements((prev) => prev.filter((item) => item.id !== id))
-                  }
-                  onClearMeasurements={() => setCaliperMeasurements([])}
-                />
-              )}
-              {viewportTab === 'PROFILER' && (
-                <CrossSectionProfiler
-                  laserMetrics={crossSection}
-                  materialId={effectiveMaterial}
-                  materialColor={matConfig.color}
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Right Inspection & Report Column (Col 5) */}
-          <div className="lg:col-span-5 p-4 md:p-5 flex flex-col bg-slate-900/70 overflow-y-auto space-y-4">
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/90 border border-slate-800 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setRightTab('METRICS')}
-                className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 ${
-                  rightTab === 'METRICS'
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Thermometer className="w-3.5 h-3.5" /> Thông số & QC
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightTab('EXPORT')}
-                className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 ${
-                  rightTab === 'EXPORT'
-                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5" /> Xuất Báo Cáo & JSON
-              </button>
-            </div>
-
-            {rightTab === 'METRICS' ? (
-              <div className="space-y-3.5 flex-1">
-                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Thiết bị & Hồ sơ:</span>
-                    <span className="font-mono text-amber-300 font-bold">{calibrationProfile.name}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Độ sâu / Độ dày:</span>
-                    <span className={`font-mono font-bold ${isCutSuccess ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {actualDepth} / {targetThickness} mm ({cutPercentage}%)
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-800 text-center font-mono text-[10px]">
-                    <div className="p-1.5 rounded-lg bg-slate-900 border border-slate-800">
-                      <span className="text-slate-400 block">P (W)</span>
-                      <span className="font-bold text-amber-300 text-xs">{power} W</span>
-                    </div>
-                    <div className="p-1.5 rounded-lg bg-slate-900 border border-slate-800">
-                      <span className="text-slate-400 block">v (mm/s)</span>
-                      <span className="font-bold text-cyan-300 text-xs">{speed} mm/s</span>
-                    </div>
-                    <div className="p-1.5 rounded-lg bg-slate-900 border border-slate-800">
-                      <span className="text-slate-400 block">f (kHz)</span>
-                      <span className="font-bold text-emerald-300 text-xs">{frequency} kHz</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 text-xs font-mono">
-                  <div className="text-[10px] text-amber-300 font-bold uppercase flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5" /> Metrology HAZ, Taper & Ra
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Kerf (Đỉnh / Đáy):</span>
-                    <span className="text-emerald-300">
-                      {crossSection.topWidthUm.toFixed(1)} / {crossSection.bottomWidthUm.toFixed(1)} µm
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Góc vách Taper / HAZ:</span>
-                    <span className="text-amber-300">
-                      {crossSection.taperAngleDeg}° · {crossSection.hazWidthUm} µm
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Độ nhám Ra / Spot w(z):</span>
-                    <span className="text-cyan-300">
-                      {crossSection.roughnessRaUm} µm · {(physics.spotDiameterMm * 1000).toFixed(1)} µm
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => state.setProcessMode('CUT')}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1 border ${
-                      isCut
-                        ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <Scissors className="w-3.5 h-3.5" /> <span>Xem Cắt Xuyên</span>
-                  </button>
-                  <button
-                    onClick={() => state.setProcessMode('ENGRAVE')}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1 border ${
-                      !isCut
-                        ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-300'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <Flame className="w-3.5 h-3.5" /> <span>Xem Khắc Mặt</span>
-                  </button>
-                </div>
-
-                {physics.scientificFeedback && (
-                  <div className="p-3 rounded-xl bg-cyan-950/20 border border-cyan-500/30 text-[11px] text-slate-300 leading-relaxed">
-                    {physics.scientificFeedback}
-                  </div>
-                )}
-
-                <div className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-800/50 flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-bold text-white block">Xuất file SVG vector</span>
-                    <span className="text-[10px] text-cyan-300">Tải file SVG nạp máy laser thật</span>
-                  </div>
-                  <button
-                    onClick={() => downloadSpecimenSvg(state.currentToolpaths, state.currentDesignName, effectiveProcessMode)}
-                    className="px-3 py-1.5 rounded-lg bg-lab-cyan hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center space-x-1"
-                  >
-                    <Download className="w-3.5 h-3.5" /> <span>Tải SVG</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <LabReportExportPanel reportSnapshot={reportSnapshot} />
-            )}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <footer className="p-3.5 px-5 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-3 flex-shrink-0 text-xs">
-          <div className="flex items-center space-x-2 text-slate-400 font-mono">
-            <span>Nhấn <b className="text-white">[ESC]</b> để đóng</span>
-            {isCut && (
-              <>
-                <span>•</span>
-                <span>Nhấn <b className="text-white">[Space]</b> để nhấc rời</span>
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             {isCut && (
               <button
+                type="button"
                 onClick={state.togglePartDetached}
-                className="px-3.5 py-2 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-700/80 text-cyan-300 font-bold flex items-center space-x-1.5"
+                className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-cyan-200 font-medium flex items-center gap-1.5 transition-colors"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
-                <span>{state.isPartDetached ? 'Lắp Vào Tấm' : 'Nhấc Rời [Space]'}</span>
+                <span>{state.isPartDetached ? 'Lắp lại' : 'Nhấc rời [Space]'}</span>
               </button>
             )}
             <button
+              type="button"
               onClick={state.resetWorkpiece}
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold flex items-center space-x-1.5 border border-slate-700"
+              className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-slate-200 font-medium flex items-center gap-1.5 transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> <span>Đặt Phôi Mới</span>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Phôi mới</span>
             </button>
             <button
+              type="button"
               onClick={state.closeSpecimenModal}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center space-x-1.5 border border-emerald-400"
+              className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/50 text-white font-semibold flex items-center gap-1.5 transition-colors"
             >
-              <CheckCircle2 className="w-4 h-4" /> <span>Đóng & Giữ Mẫu</span>
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Hoàn tất</span>
             </button>
           </div>
-        </footer>
+        </>
+      }
+    >
+      {/* Left Large Metrology Viewport (8 Cols) */}
+      <div className="lg:col-span-8 flex flex-col border-b lg:border-b-0 lg:border-r border-white/[0.08] min-h-[380px] overflow-hidden">
+        {viewportTab === '3D' && (
+          <Specimen3DViewer
+            isCut={isCut}
+            isCutSuccess={isCutSuccess}
+            actualDepth={actualDepth}
+            targetThickness={targetThickness}
+            cutPercentage={cutPercentage}
+            isPartDetached={state.isPartDetached}
+            onToggleDetach={state.togglePartDetached}
+          />
+        )}
+        {viewportTab === 'MICROSCOPE' && (
+          <OpticalMicroscopePanel
+            materialColor={matConfig.color}
+            materialName={matConfig.name}
+            kerfWidthMm={physics.kerfWidthMm}
+            hazWidthUm={physics.hazWidthUm}
+            roughnessRaUm={physics.surfaceRoughnessRaUm}
+            edgeStatus={physics.edgeStatus}
+            isCutThrough={isCutSuccess}
+            measurements={caliperMeasurements}
+            onAddMeasurement={(m) => setCaliperMeasurements((prev) => [...prev, m])}
+            onRemoveMeasurement={(id) =>
+              setCaliperMeasurements((prev) => prev.filter((item) => item.id !== id))
+            }
+            onClearMeasurements={() => setCaliperMeasurements([])}
+          />
+        )}
+        {viewportTab === 'PROFILER' && (
+          <CrossSectionProfiler
+            laserMetrics={crossSection}
+            materialId={effectiveMaterial}
+            materialColor={matConfig.color}
+          />
+        )}
       </div>
-    </div>
+
+      {/* Right Compact Metrics / Export Column (4 Cols) */}
+      <div className="lg:col-span-4 p-4 flex flex-col gap-3 overflow-y-auto bg-lab-bg/35">
+        <SegmentedTabs<RightPanelTab>
+          fullWidth
+          tabs={[
+            { id: 'METRICS', label: 'Thông số', icon: <Thermometer className="w-3.5 h-3.5" /> },
+            { id: 'EXPORT', label: 'Xuất báo cáo', icon: <FileText className="w-3.5 h-3.5" /> },
+          ]}
+          activeTab={rightTab}
+          onChange={setRightTab}
+        />
+
+        {rightTab === 'METRICS' ? (
+          <div className="flex flex-col gap-3 flex-1">
+            {/* Concise Quantitative Metrology Chips */}
+            <div className="grid grid-cols-2 gap-2">
+              <MetricTile
+                label="Kerf"
+                value={(crossSection.topWidthUm / 1000).toFixed(3)}
+                unit="mm"
+                valueClassName="text-emerald-300"
+              />
+              <MetricTile
+                label="Depth"
+                value={actualDepth.toFixed(2)}
+                unit={`/ ${targetThickness}mm`}
+                valueClassName={isCutSuccess ? 'text-emerald-300' : 'text-rose-400'}
+              />
+              <MetricTile
+                label="HAZ"
+                value={crossSection.hazWidthUm}
+                unit="µm"
+                valueClassName="text-amber-300"
+              />
+              <MetricTile
+                label="Taper"
+                value={`${crossSection.taperAngleDeg}°`}
+                unit={`Ra ${crossSection.roughnessRaUm}µm`}
+                valueClassName="text-cyan-300"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <MetricTile label="P" value={power} unit="W" valueClassName="text-amber-300" />
+              <MetricTile label="v" value={speed} unit="mm/s" valueClassName="text-cyan-300" />
+              <MetricTile label="f" value={frequency} unit="kHz" valueClassName="text-emerald-300" />
+            </div>
+
+            <div className="lab-glass-subtle rounded-xl px-3 py-2 flex items-center justify-between text-[11px] font-mono">
+              <span className="text-lab-muted truncate">{calibrationProfile.name.split('(')[0]}</span>
+              <span className="text-cyan-300 shrink-0">
+                2w={(physics.spotDiameterMm * 1000).toFixed(0)}µm
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => state.setProcessMode('CUT')}
+                className={`py-2 px-2.5 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
+                  isCut
+                    ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
+                    : 'bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-white'
+                }`}
+              >
+                <Scissors className="w-3.5 h-3.5" /> <span>Cắt</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => state.setProcessMode('ENGRAVE')}
+                className={`py-2 px-2.5 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
+                  !isCut
+                    ? 'bg-lab-accent/20 border-lab-accent/45 text-cyan-200'
+                    : 'bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-white'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5" /> <span>Khắc</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                downloadSpecimenSvg(
+                  state.currentToolpaths,
+                  state.currentDesignName,
+                  effectiveProcessMode
+                )
+              }
+              className="mt-auto w-full py-2 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-cyan-200 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 text-lab-accent" />
+              <span>Tải SVG Vector</span>
+            </button>
+          </div>
+        ) : (
+          <LabReportExportPanel reportSnapshot={reportSnapshot} />
+        )}
+      </div>
+    </LabModalShell>
   );
 }

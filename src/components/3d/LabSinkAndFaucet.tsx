@@ -1,13 +1,14 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Html } from '@react-three/drei';
 import { useShallow } from 'zustand/react/shallow';
 import { useLabStore } from '../../store/useLabStore';
 import { SECOND_FLOOR_STATIONS } from '../../data/staircaseConfig';
-import { Droplets, Waves } from 'lucide-react';
+import { Droplets } from 'lucide-react';
+import { ProximityHtmlLabel } from './utils/ProximityHtmlLabel';
 
 export function LabSinkAndFaucet() {
+  const [hovered, setHovered] = useState(false);
   const sinkConfig = SECOND_FLOOR_STATIONS.LAB_SINK;
   const { openSinkModal, isSinkModalOpen, isSinkTapRunning, sinkWaterFlowRate } = useLabStore(
     useShallow((s) => ({
@@ -33,6 +34,15 @@ export function LabSinkAndFaucet() {
     <group
       position={sinkConfig.position}
       rotation={sinkConfig.rotation}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        setHovered(false);
+        document.body.style.cursor = 'auto';
+      }}
       onClick={(e) => {
         e.stopPropagation();
         openSinkModal();
@@ -147,42 +157,21 @@ export function LabSinkAndFaucet() {
       </group>
 
       {/* =========================================================================
-          4. FLOATING OVERHEAD INTERACTIVE PROMPT
+          4. PROXIMITY INTERACTIVE LABEL
          ========================================================================= */}
-      <Html position={[0, 1.8, 0]} center distanceFactor={7} style={{ pointerEvents: 'none' }}>
-        <div
-          onClick={(e) => {
-            e.stopPropagation();
-            openSinkModal();
-          }}
-          className={`cursor-pointer pointer-events-auto transition-all duration-200 transform hover:scale-105 select-none ${
-            isSinkModalOpen ? 'hidden' : 'block'
-          }`}
-        >
-          <div className="glass-panel px-3.5 py-2 rounded-2xl border border-cyan-500/60 shadow-2xl backdrop-blur-md flex items-center space-x-2.5 whitespace-nowrap bg-slate-950/85 hover:border-cyan-400 hover:shadow-cyan-500/30">
-            <div className="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/60 flex items-center justify-center text-cyan-400">
-              <Droplets className="w-3.5 h-3.5 animate-pulse" />
-            </div>
-            <div className="flex flex-col">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-xs font-bold text-white tracking-wide">
-                  Bồn Nước & Vòi Cổ Ngỗng
-                </span>
-                <span className={`px-1 py-0.2 rounded text-[9px] font-mono border ${
-                  isSinkTapRunning
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40 animate-pulse'
-                    : 'bg-slate-700/40 text-slate-300 border-slate-600/40'
-                }`}>
-                  {isSinkTapRunning ? `Đang chảy ${sinkWaterFlowRate}%` : 'Đang đóng'}
-                </span>
-              </div>
-              <span className="text-[10px] text-cyan-300 font-mono">
-                Nhấn [E] để mở van & điều chỉnh lưu lượng nước
-              </span>
-            </div>
-          </div>
-        </div>
-      </Html>
+      <ProximityHtmlLabel
+        position={[0, 1.8, 0]}
+        hovered={hovered}
+        hidden={isSinkModalOpen}
+        icon={<Droplets className="w-3.5 h-3.5" />}
+        label="Bồn rửa DI"
+        status={isSinkTapRunning ? `${sinkWaterFlowRate}%` : 'Đóng'}
+        accentColor="cyan"
+        onClick={(e) => {
+          e.stopPropagation();
+          openSinkModal();
+        }}
+      />
     </group>
   );
 }
