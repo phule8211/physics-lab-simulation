@@ -1,7 +1,8 @@
 import React, { useRef, useMemo, useEffect, useState } from 'react';
 import * as THREE from 'three';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { useLabStore } from '../../../store/useLabStore';
+import { getSharedStandardMaterial } from '../utils/sharedThreeResources';
 
 interface HandJoints {
   palm: THREE.Group;
@@ -355,12 +356,10 @@ export function OperatorHandsHUD() {
             {/* Coiled flexible cord */}
             <mesh
               geometry={coiledCordGeometry}
-              material={
-                new THREE.MeshStandardMaterial({
-                  color: '#0284c7',
-                  roughness: 0.4,
-                })
-              }
+              material={getSharedStandardMaterial('operator-esd-coiled-cord', {
+                color: '#0284c7',
+                roughness: 0.4,
+              })}
               position={[0, -0.005, 0]}
               rotation={[0, 0, -0.2]}
             />

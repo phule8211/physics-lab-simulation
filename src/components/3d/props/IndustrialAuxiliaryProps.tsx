@@ -1,8 +1,9 @@
-import React, { useRef, useLayoutEffect, useMemo, Suspense } from 'react';
+import React, { useEffect, useRef, useLayoutEffect, useMemo, Suspense } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { useLabStore } from '../../../store/useLabStore';
+import { getSharedStandardMaterial } from '../utils/sharedThreeResources';
 
 function SafeText(props: any) {
   return (
@@ -170,6 +171,45 @@ export function IndustrialAuxiliaryProps() {
       }),
     []
   );
+
+  // Dispose locally allocated instanced geometries and materials on unmount
+  useEffect(() => {
+    return () => {
+      cylinderGeometry.dispose();
+      cylinderMaterial.dispose();
+      eStopGeometry.dispose();
+      eStopMaterial.dispose();
+      isoSignGeometry.dispose();
+      isoSignMaterial.dispose();
+      workbenchGeometry.dispose();
+      workbenchMaterial.dispose();
+      trayGeometry.dispose();
+      trayMaterial.dispose();
+      caliperGeometry.dispose();
+      caliperMaterial.dispose();
+      microscopeGeometry.dispose();
+      microscopeMaterial.dispose();
+      ductFlangeGeometry.dispose();
+      ductFlangeMaterial.dispose();
+    };
+  }, [
+    cylinderGeometry,
+    cylinderMaterial,
+    eStopGeometry,
+    eStopMaterial,
+    isoSignGeometry,
+    isoSignMaterial,
+    workbenchGeometry,
+    workbenchMaterial,
+    trayGeometry,
+    trayMaterial,
+    caliperGeometry,
+    caliperMaterial,
+    microscopeGeometry,
+    microscopeMaterial,
+    ductFlangeGeometry,
+    ductFlangeMaterial,
+  ]);
 
   // ===========================================================================
   // 3. LAYOUT & INSTANCE INITIALIZATION
@@ -441,7 +481,7 @@ export function IndustrialAuxiliaryProps() {
         {/* Main Cabinet Body */}
         <mesh
           position={[0, 0.42, 0]}
-          material={new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.35 })}
+          material={getSharedStandardMaterial('aux-chiller-cabinet', { color: '#f8fafc', roughness: 0.35 })}
           castShadow
           receiveShadow
         >
@@ -451,7 +491,7 @@ export function IndustrialAuxiliaryProps() {
         {/* Front Louvered Condenser Intake Grille */}
         <mesh
           position={[0, 0.28, 0.312]}
-          material={new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5 })}
+          material={getSharedStandardMaterial('aux-chiller-grille', { color: '#1e293b', roughness: 0.5 })}
         >
           <planeGeometry args={[0.42, 0.44]} />
         </mesh>
@@ -459,13 +499,13 @@ export function IndustrialAuxiliaryProps() {
         {/* Top Recessed Handles */}
         <mesh
           position={[-0.18, 0.845, 0]}
-          material={new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4 })}
+          material={getSharedStandardMaterial('aux-chiller-handle', { color: '#0f172a', roughness: 0.4 })}
         >
           <boxGeometry args={[0.06, 0.02, 0.22]} />
         </mesh>
         <mesh
           position={[0.18, 0.845, 0]}
-          material={new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4 })}
+          material={getSharedStandardMaterial('aux-chiller-handle', { color: '#0f172a', roughness: 0.4 })}
         >
           <boxGeometry args={[0.06, 0.02, 0.22]} />
         </mesh>
@@ -493,13 +533,11 @@ export function IndustrialAuxiliaryProps() {
         {/* Digital Matrix LED Readout Panel Screen */}
         <mesh
           position={[0, 0.61, 0.313]}
-          material={
-            new THREE.MeshStandardMaterial({
-              color: '#020617',
-              roughness: 0.1,
-              metalness: 0.8,
-            })
-          }
+          material={getSharedStandardMaterial('aux-chiller-led-panel', {
+            color: '#020617',
+            roughness: 0.1,
+            metalness: 0.8,
+          })}
         >
           <planeGeometry args={[0.38, 0.14]} />
         </mesh>
@@ -547,7 +585,7 @@ export function IndustrialAuxiliaryProps() {
 
         {/* Pressure Gauge Dial on side */}
         <group position={[-0.242, 0.55, 0.12]} rotation={[0, -Math.PI / 2, 0]}>
-          <mesh material={new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 })}>
+          <mesh material={getSharedStandardMaterial('aux-chiller-gauge', { color: '#ffffff', roughness: 0.2 })}>
             <cylinderGeometry args={[0.035, 0.035, 0.01, 20]} />
           </mesh>
           <SafeText position={[0, 0, 0.006]} fontSize={0.012} color="#0f172a" anchorX="center">
@@ -575,7 +613,7 @@ export function IndustrialAuxiliaryProps() {
         {/* Turbine Filter Cabinet */}
         <mesh
           position={[0, 0.55, 0]}
-          material={new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4 })}
+          material={getSharedStandardMaterial('aux-fume-cabinet', { color: '#334155', roughness: 0.4 })}
           castShadow
           receiveShadow
         >
@@ -588,7 +626,7 @@ export function IndustrialAuxiliaryProps() {
             <mesh
               key={`${xi}-${zi}`}
               position={[x, 0.04, z]}
-              material={new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.8 })}
+              material={getSharedStandardMaterial('aux-fume-caster', { color: '#0f172a', metalness: 0.8 })}
             >
               <cylinderGeometry args={[0.035, 0.035, 0.04, 12]} />
             </mesh>
@@ -632,7 +670,7 @@ export function IndustrialAuxiliaryProps() {
         {/* Base duct collar */}
         <mesh
           position={[0, 1.12, 0]}
-          material={new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.8 })}
+          material={getSharedStandardMaterial('aux-fume-collar', { color: '#1e293b', metalness: 0.8 })}
         >
           <cylinderGeometry args={[0.09, 0.09, 0.06, 16]} />
         </mesh>
@@ -642,7 +680,7 @@ export function IndustrialAuxiliaryProps() {
         <mesh
           position={[0, 1.35, 0.08]}
           rotation={[0.3, 0, 0]}
-          material={new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.5 })}
+          material={getSharedStandardMaterial('aux-fume-duct', { color: '#64748b', roughness: 0.5 })}
         >
           <cylinderGeometry args={[0.075, 0.075, 0.45, 16]} />
         </mesh>
@@ -651,7 +689,7 @@ export function IndustrialAuxiliaryProps() {
         <mesh
           position={[-0.1, 1.7, 0.35]}
           rotation={[0.8, -0.2, 0]}
-          material={new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.5 })}
+          material={getSharedStandardMaterial('aux-fume-duct', { color: '#64748b', roughness: 0.5 })}
         >
           <cylinderGeometry args={[0.072, 0.072, 0.55, 16]} />
         </mesh>
@@ -660,7 +698,7 @@ export function IndustrialAuxiliaryProps() {
         <mesh
           position={[-0.25, 1.95, 0.85]}
           rotation={[1.2, -0.3, 0]}
-          material={new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.5 })}
+          material={getSharedStandardMaterial('aux-fume-duct', { color: '#64748b', roughness: 0.5 })}
         >
           <cylinderGeometry args={[0.07, 0.07, 0.6, 16]} />
         </mesh>
@@ -668,13 +706,11 @@ export function IndustrialAuxiliaryProps() {
         {/* Flared Conical Suction Intake Hood */}
         <group position={[-0.38, 1.82, 1.25]} rotation={[0.4, -0.3, 0]}>
           <mesh
-            material={
-              new THREE.MeshStandardMaterial({
-                color: '#475569',
-                roughness: 0.3,
-                metalness: 0.7,
-              })
-            }
+            material={getSharedStandardMaterial('aux-fume-hood', {
+              color: '#475569',
+              roughness: 0.3,
+              metalness: 0.7,
+            })}
           >
             <cylinderGeometry args={[0.06, 0.22, 0.18, 24, 1, true]} />
           </mesh>
@@ -682,14 +718,12 @@ export function IndustrialAuxiliaryProps() {
           {/* Transparent Acrylic Draft Skirt */}
           <mesh
             position={[0, -0.09, 0]}
-            material={
-              new THREE.MeshStandardMaterial({
-                color: '#e0f2fe',
-                transparent: true,
-                opacity: 0.35,
-                roughness: 0.1,
-              })
-            }
+            material={getSharedStandardMaterial('aux-fume-skirt', {
+              color: '#e0f2fe',
+              transparent: true,
+              opacity: 0.35,
+              roughness: 0.1,
+            })}
           >
             <cylinderGeometry args={[0.22, 0.26, 0.08, 24, 1, true]} />
           </mesh>

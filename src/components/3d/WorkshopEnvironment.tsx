@@ -38,6 +38,8 @@ import { useLabStore } from '../../store/useLabStore';
 
 
 
+const CLEANROOM_BG_COLOR = new THREE.Color('#0c1322');
+
 function SafeText(props: any) {
 
   return (
@@ -108,19 +110,19 @@ export function WorkshopEnvironment() {
       setCeilingFactor(nextCeiling);
     }
 
-    // 1. Hemisphere ambient lighting
+    // 1. Hemisphere ambient lighting (lifted soft fill for cleanroom clarity)
     if (hemiLightRef.current) {
-      hemiLightRef.current.intensity = isPitchBlack ? 0 : 0.75 * f;
+      hemiLightRef.current.intensity = isPitchBlack ? 0 : 0.9 * f;
     }
 
     // 2. Primary directional sun
     if (dirSunRef.current) {
-      dirSunRef.current.intensity = isPitchBlack ? 0 : 1.3 * f;
+      dirSunRef.current.intensity = isPitchBlack ? 0 : 1.45 * f;
     }
 
     // 3. Secondary directional fill
     if (dirFillRef.current) {
-      dirFillRef.current.intensity = isPitchBlack ? 0 : 0.45 * f;
+      dirFillRef.current.intensity = isPitchBlack ? 0 : 0.7 * f;
     }
 
     // 4. Station overhead spotlights (modulated by general lighting & machine power switches)
@@ -142,24 +144,24 @@ export function WorkshopEnvironment() {
     }
 
     // 6. Scene environment map intensity & floor tile reflection
-    state.scene.environmentIntensity = isPitchBlack ? 0 : f;
+    state.scene.environmentIntensity = isPitchBlack ? 0 : 1.15 * f;
     if (floorMatRef.current) {
       floorMatRef.current.envMapIntensity = isPitchBlack ? 0 : 1.3 * f;
     }
 
-    // 7. Deep atmospheric fog & background smoothly dims to pitch black (#000000) when all lights off
+    // 7. Modern cleanroom atmospheric fog & background smoothly dims to pitch black (#000000) when all lights off
     if (state.scene.fog && 'color' in state.scene.fog) {
       (state.scene.fog as THREE.FogExp2).color.setRGB(
-        0.031 * f,
-        0.055 * f,
-        0.118 * f
+        CLEANROOM_BG_COLOR.r * f,
+        CLEANROOM_BG_COLOR.g * f,
+        CLEANROOM_BG_COLOR.b * f
       );
     }
     if (state.scene.background && state.scene.background instanceof THREE.Color) {
       state.scene.background.setRGB(
-        0.031 * f,
-        0.055 * f,
-        0.118 * f
+        CLEANROOM_BG_COLOR.r * f,
+        CLEANROOM_BG_COLOR.g * f,
+        CLEANROOM_BG_COLOR.b * f
       );
     }
   });
@@ -169,19 +171,19 @@ export function WorkshopEnvironment() {
       {/* =========================================================================
           1. LIGHTING SETUP (Hemisphere Light + Soft Shadows + Overhead Spotlights)
          ========================================================================= */}
-      {/* A. Hemisphere Ambient Light: Sky cyan-blue, ground dark slate (Eliminates black crush) */}
+      {/* A. Hemisphere Ambient Light: Soft cleanroom cyan-sky, clean dark slate ground */}
       <hemisphereLight
         ref={hemiLightRef}
-        color="#38bdf8"
-        groundColor="#0a0f1d"
-        intensity={0.75 * targetGeneralLighting}
+        color="#7dd3fc"
+        groundColor="#111827"
+        intensity={0.9 * targetGeneralLighting}
       />
 
       {/* B. Primary Directional Sunlight/Skylight with PCF Soft Shadows (Quality Scaled) */}
       <directionalLight
         ref={dirSunRef}
         position={[8, 14, 6]}
-        intensity={1.3 * targetGeneralLighting}
+        intensity={1.45 * targetGeneralLighting}
         castShadow={graphicsQuality !== 'LOW'}
         shadow-mapSize-width={graphicsQuality === 'HIGH' ? 1024 : 512}
         shadow-mapSize-height={graphicsQuality === 'HIGH' ? 1024 : 512}
@@ -195,12 +197,12 @@ export function WorkshopEnvironment() {
         color="#f8fafc"
       />
 
-      {/* C. Secondary Cool Fill Light from opposite upper corner */}
+      {/* C. Secondary Cool Fill Light from opposite upper corner (lifts metal, glass & characters cleanly) */}
       <directionalLight
         ref={dirFillRef}
         position={[-8, 10, -6]}
-        intensity={0.45 * targetGeneralLighting}
-        color="#94a3b8"
+        intensity={0.7 * targetGeneralLighting}
+        color="#cbd5e1"
       />
 
       {/* D. Overhead Workstation Spotlights with Quadratic Decay & Color Character (Optimized: No heavy shadow passes) */}
@@ -254,27 +256,27 @@ export function WorkshopEnvironment() {
           2. PROCEDURAL HDRI ENVIRONMENT MAP (100% Offline with Lightformers)
          ========================================================================= */}
       <Suspense fallback={null}>
-        <Environment resolution={256} environmentIntensity={targetGeneralLighting}>
+        <Environment resolution={256} environmentIntensity={1.15 * targetGeneralLighting}>
           <group rotation={[-Math.PI / 4, -0.3, 0]}>
             {/* Overhead soft white strip lighting */}
             <Lightformer
               form="rect"
               color="#f8fafc"
-              intensity={2.0 * targetGeneralLighting}
+              intensity={2.2 * targetGeneralLighting}
               scale={[16, 2.5]}
               position={[0, 6, 0]}
             />
             <Lightformer
               form="rect"
               color="#f8fafc"
-              intensity={1.4 * targetGeneralLighting}
+              intensity={1.6 * targetGeneralLighting}
               scale={[16, 2]}
               position={[0, 6, -4]}
             />
             <Lightformer
               form="rect"
               color="#f8fafc"
-              intensity={1.4 * targetGeneralLighting}
+              intensity={1.6 * targetGeneralLighting}
               scale={[16, 2]}
               position={[0, 6, 4]}
             />

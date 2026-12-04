@@ -5,6 +5,7 @@ import { Text } from '@react-three/drei';
 import { useLabStore } from '../../../store/useLabStore';
 import { MachineId } from '../../../types/lab';
 import { ProximityGroup } from '../utils/ProximityHtmlLabel';
+import { getSharedStandardMaterial } from '../utils/sharedThreeResources';
 
 interface LabEngineerNPCProps {
   position?: [number, number, number];
@@ -352,14 +353,12 @@ export function LabEngineerNPC({
             {/* Screen */}
             <mesh
               position={[0, 0, 0.007]}
-              material={
-                new THREE.MeshStandardMaterial({
-                  color: '#0284c7',
-                  emissive: '#0284c7',
-                  emissiveIntensity: 0.6,
-                  roughness: 0.1,
-                })
-              }
+              material={getSharedStandardMaterial('npc-clipboard-screen', {
+                color: '#0284c7',
+                emissive: '#0284c7',
+                emissiveIntensity: 0.6,
+                roughness: 0.1,
+              })}
             >
               <planeGeometry args={[0.19, 0.27]} />
             </mesh>

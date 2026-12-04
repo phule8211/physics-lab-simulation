@@ -5,6 +5,7 @@ import { Text } from '@react-three/drei';
 import { useLabStore } from '../../../store/useLabStore';
 import { isLaserGogglesCompliant } from '../../../utils/sopEngine';
 import { ProximityGroup } from '../utils/ProximityHtmlLabel';
+import { getSharedStandardMaterial } from '../utils/sharedThreeResources';
 
 interface SafetyGearVisualizerProps {
   position?: [number, number, number];
@@ -254,16 +255,17 @@ export function SafetyGearVisualizer({
       {/* Top Safety Status Beacon Dome */}
       <group position={[0, 2.05, 0]}>
         <mesh
-          material={
-            new THREE.MeshStandardMaterial({
+          material={getSharedStandardMaterial(
+            isPPECompliant ? 'safety-gear-beacon-pass' : 'safety-gear-beacon-warn',
+            {
               color: isPPECompliant ? '#10b981' : '#ef4444',
               emissive: isPPECompliant ? '#10b981' : '#ef4444',
-              emissiveIntensity: 1.8,
+              emissiveIntensity: 1.6,
               toneMapped: false,
               transparent: true,
               opacity: 0.85,
-            })
-          }
+            }
+          )}
         >
           <cylinderGeometry args={[0.045, 0.055, 0.09, 16]} />
         </mesh>
@@ -340,14 +342,12 @@ export function SafetyGearVisualizer({
         {/* Green PASS LED */}
         <mesh
           position={[-0.07, 0.065, 0.048]}
-          material={
-            new THREE.MeshStandardMaterial({
-              color: '#22c55e',
-              emissive: '#22c55e',
-              emissiveIntensity: 2.2,
-              toneMapped: false,
-            })
-          }
+          material={getSharedStandardMaterial('safety-gear-led-pass', {
+            color: '#22c55e',
+            emissive: '#22c55e',
+            emissiveIntensity: 2.0,
+            toneMapped: false,
+          })}
         >
           <sphereGeometry args={[0.009, 12, 12]} />
         </mesh>
@@ -358,13 +358,11 @@ export function SafetyGearVisualizer({
         {/* Red FAIL LED */}
         <mesh
           position={[0.07, 0.065, 0.048]}
-          material={
-            new THREE.MeshStandardMaterial({
-              color: '#ef4444',
-              emissive: '#ef4444',
-              emissiveIntensity: 0.3,
-            })
-          }
+          material={getSharedStandardMaterial('safety-gear-led-fail', {
+            color: '#ef4444',
+            emissive: '#ef4444',
+            emissiveIntensity: 0.3,
+          })}
         >
           <sphereGeometry args={[0.009, 12, 12]} />
         </mesh>
@@ -375,13 +373,11 @@ export function SafetyGearVisualizer({
         {/* LCD Resistance Value Display */}
         <mesh
           position={[0, -0.06, 0.048]}
-          material={
-            new THREE.MeshStandardMaterial({
-              color: '#064e3b',
-              emissive: '#064e3b',
-              emissiveIntensity: 0.8,
-            })
-          }
+          material={getSharedStandardMaterial('safety-gear-esd-lcd', {
+            color: '#064e3b',
+            emissive: '#064e3b',
+            emissiveIntensity: 0.8,
+          })}
         >
           <planeGeometry args={[0.2, 0.035]} />
         </mesh>

@@ -65,6 +65,12 @@ import { ProceduralStation } from '../../src/components/3d/fallbacks/ProceduralM
 import { SafetyGearVisualizer } from '../../src/components/3d/characters/SafetyGearVisualizer';
 import { LabEngineerNPC } from '../../src/components/3d/characters/LabEngineerNPC';
 import { NpcInstructorDung } from '../../src/components/3d/NpcInstructorDung';
+import { PostProcessingEffects } from '../../src/components/3d/PostProcessingEffects';
+import {
+  getSharedStandardMaterial,
+  getSharedResourceStats,
+  disposeSharedThreeResources,
+} from '../../src/components/3d/utils/sharedThreeResources';
 
 export function registerAppModesTests(): void {
   describe('Engineering Direct Mode vs Training SOP vs Sandbox Mode', () => {
@@ -663,6 +669,72 @@ export function registerAppModesTests(): void {
       expect(typeof SafetyGearVisualizer).toBe('function');
       expect(typeof LabEngineerNPC).toBe('function');
       expect(typeof NpcInstructorDung).toBe('function');
+    });
+
+    it('M10: Verifies full cameraViewMode transitions across all 3 appModes and leak-free shared GPU materials', () => {
+      const store = useLabStore.getState();
+      const workspaceModes: LabWorkspaceMode[] = ['engineering', 'training_sop', 'sandbox'];
+
+      for (const appMode of workspaceModes) {
+        store.setAppMode(appMode);
+
+        // Forward transitions: free -> doraemon_fpv -> doraemon_tpv
+        store.setCameraViewMode('free');
+        expect(useLabStore.getState().appMode).toBe(appMode);
+        expect(useLabStore.getState().cameraViewMode).toBe('free');
+        expect(useLabStore.getState().isThirdPersonView).toBe(false);
+
+        store.setCameraViewMode('doraemon_fpv');
+        expect(useLabStore.getState().cameraViewMode).toBe('doraemon_fpv');
+        expect(useLabStore.getState().isThirdPersonView).toBe(false);
+
+        store.setCameraViewMode('doraemon_tpv');
+        expect(useLabStore.getState().cameraViewMode).toBe('doraemon_tpv');
+        expect(useLabStore.getState().isThirdPersonView).toBe(true);
+
+        // Reverse transitions: doraemon_tpv -> doraemon_fpv -> free
+        store.setCameraViewMode('doraemon_fpv');
+        expect(useLabStore.getState().cameraViewMode).toBe('doraemon_fpv');
+        expect(useLabStore.getState().isThirdPersonView).toBe(false);
+
+        store.setCameraViewMode('free');
+        expect(useLabStore.getState().cameraViewMode).toBe('free');
+        expect(useLabStore.getState().isThirdPersonView).toBe(false);
+
+        // cycleCameraViewMode roundtrip
+        store.cycleCameraViewMode();
+        expect(useLabStore.getState().cameraViewMode).toBe('doraemon_fpv');
+        store.cycleCameraViewMode();
+        expect(useLabStore.getState().cameraViewMode).toBe('doraemon_tpv');
+        expect(useLabStore.getState().isThirdPersonView).toBe(true);
+        store.cycleCameraViewMode();
+        expect(useLabStore.getState().cameraViewMode).toBe('free');
+        expect(useLabStore.getState().isThirdPersonView).toBe(false);
+
+        // Legacy toggleThirdPersonView synchronization from free or fpv
+        store.toggleThirdPersonView();
+        expect(useLabStore.getState().isThirdPersonView).toBe(true);
+        expect(useLabStore.getState().cameraViewMode).toBe('doraemon_tpv');
+        store.toggleThirdPersonView();
+        expect(useLabStore.getState().isThirdPersonView).toBe(false);
+        expect(useLabStore.getState().cameraViewMode).toBe('doraemon_fpv');
+      }
+
+      // Reset to engineering + free
+      store.setAppMode('engineering');
+      store.setCameraViewMode('free');
+
+      // Shared GPU materials used by Task 8 components deduplicate & dispose cleanly
+      const m1 = getSharedStandardMaterial('npc-clipboard-screen', { color: '#0284c7', roughness: 0.1 });
+      const m2 = getSharedStandardMaterial('npc-clipboard-screen', { color: '#0284c7', roughness: 0.1 });
+      expect(m1 === m2).toBe(true);
+      const duct1 = getSharedStandardMaterial('aux-fume-duct', { color: '#64748b', roughness: 0.5 });
+      const duct2 = getSharedStandardMaterial('aux-fume-duct', { color: '#64748b', roughness: 0.5 });
+      expect(duct1 === duct2).toBe(true);
+      expect(typeof PostProcessingEffects).toBe('function');
+
+      disposeSharedThreeResources();
+      expect(getSharedResourceStats().materials).toBe(0);
     });
   });
 }

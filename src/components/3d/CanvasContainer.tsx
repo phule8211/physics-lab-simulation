@@ -88,7 +88,7 @@ export function CanvasContainer() {
           antialias: graphicsQuality !== 'LOW',
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.05,
+          toneMappingExposure: 1.08,
           stencil: false,
           depth: true,
         }}
@@ -111,9 +111,9 @@ export function CanvasContainer() {
         {/* Real-time WebGL Performance Diagnostics Monitor */}
         <PerformanceTracker />
 
-        {/* Deep Atmospheric Cleanroom Fog & Dark Navy Background */}
-        <color attach="background" args={['#080e1e']} />
-        <fogExp2 attach="fog" args={['#080e1e', 0.024]} />
+        {/* Modern Cleanroom Slate-Navy Background & Subtle Atmospheric Fog */}
+        <color attach="background" args={['#0c1322']} />
+        <fogExp2 attach="fog" args={['#0c1322', 0.014]} />
 
         {/* Workshop Architectural Scene, PBR Materials, Lighting & Procedural HDRI */}
         <WorkshopEnvironment />
