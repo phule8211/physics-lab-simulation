@@ -32,7 +32,11 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/overview",
+      "destination": "/overview.html"
+    },
+    {
+      "source": "/((?!overview\\.html$).*)",
       "destination": "/index.html"
     }
   ]
